@@ -13,7 +13,7 @@
     const NS = 'http://www.w3.org/2000/svg';
 
     // গ্রাফের মাপ
-    const XSTEP = 200;
+    const XSTEP = 172;
     const YSTEP = 40;
     const PAD = 26;
     const DUR = 460;           // অ্যানিমেশনের সময় (মিলিসেকেন্ড)
@@ -445,6 +445,9 @@
 
         state.activeId = String(p.id);
 
+        // নামে চাপলে তার ছাত্ররাও খুলে যায়
+        if (studentsOf(p.id).length) state.expanded.add(String(p.id));
+
         const teachers = teacherList(p);
         const students = studentsOf(p.id);
         const srcs = Array.isArray(p.sources) ? p.sources.filter(Boolean) : [];
@@ -465,6 +468,7 @@
             '<div class="sch-chips">' +
                 (students.length ? students.map(chip).join('') : '<span class="sch-empty">তথ্য নেই</span>') +
             '</div>' +
+            (p.note ? '<p class="sch-note-inline">📜 ' + esc(p.note) + '</p>' : '') +
             '<h3>সূত্র</h3>' +
             (srcs.length
                 ? '<ul class="sch-srcs">' + srcs.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
@@ -478,11 +482,7 @@
         document.body.style.overflow = 'hidden';
 
         setUrl(p.id);
-        if (state.view === 'graph') {
-            nodeEls.forEach((el, nid) => el.classList.toggle('is-active', nid === state.activeId));
-        } else {
-            renderTree();
-        }
+        refresh();   // নাম খুললে তার ছাত্ররাও গ্রাফে যোগ হয়
     }
 
     function closeModal() {
@@ -654,7 +654,9 @@
 
         state.people = (list || []).filter(p => p && p.id && p.name);
         buildIndex();
-        state.expanded = new Set(roots().map(r => String(r.id)));
+        // শুরুতে শুধু মুল শিকড়টি দেখা যাবে; নামে বা বৃত্তে চাপলে একটি একটি করে শাখা বাড়বে।
+        const rootList = roots();
+        state.expanded = new Set(rootList.length === 1 ? [] : rootList.map(r => String(r.id)));
 
         const params = new URLSearchParams(location.search);
         if (params.get('view') === 'list') state.view = 'list';

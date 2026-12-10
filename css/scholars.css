@@ -341,6 +341,17 @@
     color: #24322a;
 }
 
+.sch-note-inline {
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: #fff8e6;
+    border: 1px solid #f0dca8;
+    color: #7a5a12;
+    font-size: .84rem;
+    line-height: 1.7;
+}
+
 #schModalBody h3,
 .sch-detail h3 {
     margin: 0 0 8px;
