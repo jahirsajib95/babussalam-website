@@ -169,6 +169,10 @@
         <div class="sch-tools">
             <input type="search" id="schSearch" placeholder="🔍 নাম লিখে খুঁজুন (যেমন: বুখারী, গাঙ্গুহী)" autocomplete="off">
             <button class="sch-btn" id="schReset" type="button">↺ সব শাখা</button>
+            <div class="sch-views" role="group" aria-label="দেখার ধরন">
+                <button class="sch-view is-on" id="viewList" type="button">☰ তালিকা</button>
+                <button class="sch-view" id="viewGraph" type="button">🌳 গ্রাফ</button>
+            </div>
         </div>
     </section>
 
@@ -176,13 +180,21 @@
         এখন <b>ডেমো ডেটা</b> দেখানো হচ্ছে (৩০ জন)। পোর্টালের “মনীষী তালিকা” পেজ থেকে নিজের তথ্য যোগ করলে সেটিই দেখাবে।
     </div>
 
-    <div class="sch-layout">
-        <section class="sch-card">
+    <div class="sch-layout" id="schLayout">
+        <section class="sch-card" id="schListCard">
             <div class="sch-card-head">🗂️ সিলসিলার শাখা</div>
             <div class="sch-result-count" id="schCount"></div>
             <div class="sch-tree" id="schTree">
                 <div class="sch-loading">তথ্য লোড হচ্ছে…</div>
             </div>
+        </section>
+
+        <section class="sch-card" id="schGraphCard" hidden>
+            <div class="sch-card-head">
+                <span>🌳 সিলসিলার গ্রাফ</span>
+                <span class="sch-head-note" id="schGraphCount"></span>
+            </div>
+            <div class="sch-graph" id="schGraph"></div>
         </section>
 
         <aside class="sch-card sch-detail" id="schDetail">

@@ -66,6 +66,105 @@
     background: rgba(255, 255, 255, .22);
 }
 
+/* ── ভিউ বাটন (তালিকা / গ্রাফ) ── */
+.sch-views {
+    display: flex;
+    gap: 6px;
+}
+
+.sch-view {
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, .55);
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    font-family: inherit;
+    font-size: .88rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.sch-view:hover { background: rgba(255, 255, 255, .22); }
+
+.sch-view.is-on {
+    background: #c9933b;
+    border-color: #c9933b;
+    color: #1c1405;
+    font-weight: bold;
+}
+
+/* ── গ্রাফ ভিউ ── */
+.sch-layout.is-graph {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.sch-graph {
+    overflow: auto;
+    max-height: 74vh;
+    padding: 10px 4px 16px;
+}
+
+.sch-graph svg {
+    display: block;
+    font-family: inherit;
+}
+
+.sch-link {
+    fill: none;
+    stroke: #c3d6ca;
+    stroke-width: 1.4;
+}
+
+.sch-gdot {
+    fill: #fff;
+    stroke: #8aa79a;
+    stroke-width: 1.6;
+}
+
+.sch-gdot.has-kids {
+    cursor: pointer;
+    stroke: #0F5132;
+}
+
+.sch-gdot.has-kids:hover {
+    fill: #0F5132;
+}
+
+.sch-gdot.is-open {
+    fill: #eaf5ee;
+    stroke: #0F5132;
+}
+
+.sch-gglyph {
+    font-size: 10px;
+    fill: #0F5132;
+    text-anchor: middle;
+    pointer-events: none;
+    font-weight: bold;
+}
+
+.sch-glabel {
+    font-size: 13px;
+    fill: #14281d;
+    cursor: pointer;
+    user-select: none;
+}
+
+.sch-glabel:hover {
+    fill: #0F5132;
+    text-decoration: underline;
+}
+
+.sch-gnode.is-active .sch-glabel {
+    fill: #7a5a12;
+    font-weight: bold;
+}
+
+.sch-gnode.is-active .sch-gdot {
+    stroke: #c9933b;
+    stroke-width: 2.4;
+}
+
 .sch-note {
     margin: 14px 0 0;
     padding: 10px 14px;
@@ -85,6 +184,7 @@
 }
 
 .sch-card {
+    min-width: 0;
     background: #fff;
     border: 1px solid #e4e8e5;
     border-radius: 12px;
@@ -92,11 +192,22 @@
 }
 
 .sch-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     padding: 12px 16px;
     border-bottom: 1px solid #edf0ee;
     font-weight: 700;
     color: #0F5132;
     font-size: .98rem;
+}
+
+.sch-head-note {
+    font-weight: normal;
+    font-size: .8rem;
+    color: #7b8a80;
 }
 
 .sch-tree {
