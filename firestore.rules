@@ -89,6 +89,14 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
     }
 
+    // ── মনীষীদের সিলসিলা (উস্তাদ-ছাত্রের তালিকা) ────────────────
+    // পাবলিক পেজ (scholars/index.html) পড়ে, তাই read সবার জন্য খোলা।
+    // লেখা/মুছে ফেলা শুধু কর্মকর্তারা (portal/scholars.html)।
+    match /scholars/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // ── হোমপেজের ভিজিটর কাউন্টার ───────────────────────────────
     // নথি: total (সর্বমোট) এবং daily_YYYY-MM-DD (দিনের হিসাব)
     // নিয়ম: যে কেউ পড়তে পারবে, কিন্তু কেউ এক ধাপে (+১) বেশি বাড়াতে পারবে না

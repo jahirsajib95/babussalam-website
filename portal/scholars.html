@@ -1,0 +1,375 @@
+<!-- ফাইল লোকেশন: babussalam-website/portal/scholars.html -->
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>মনীষী তালিকা | জামিয়া বাবুস সালাম পোর্টাল</title>
+    <meta name="robots" content="noindex, nofollow">
+
+    <!-- ফায়ারবেস লাইব্রেরি (CDN) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <script src="firebase-config.js"></script>
+    <script>requireAuth();</script>
+
+    <link rel="stylesheet" href="../css/fonts.css">
+    <link rel="stylesheet" href="../css/portal/scholars.css">
+    <link rel="icon" type="image/png" href="../images/favicon.png">
+    <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
+    <meta name="theme-color" content="#0F5132">
+</head>
+<body>
+
+    <header class="portal-header no-print">
+        <h1>🕌 জামিয়া বাবুস সালাম — একাউন্টস</h1>
+        <nav class="portal-nav">
+            <span class="user-tag">👤 <span id="activeStaffDisplay">লোড হচ্ছে...</span></span>
+            <a href="students.html">👥 ছাত্র তালিকা</a>
+            <a href="collect.html">💰 বিল উত্তোলন</a>
+            <a href="approvals.html">📲 অনলাইন পেমেন্ট</a>
+            <a href="admissions.html">📝 ভর্তি আবেদন</a>
+            <a href="reports.html">📊 রিপোর্ট সেন্টার</a>
+            <a href="scholars.html" class="active">🌳 মনীষী তালিকা</a>
+            <a href="javascript:void(0)" onclick="logoutPortal()" style="background:#dc3545;">✕ লগআউট</a>
+        </nav>
+    </header>
+
+    <div class="container">
+
+        <!-- ═══ ১. তালিকা ═══ -->
+        <div class="card">
+            <div class="card-title">
+                <span>🌳 মনীষীদের তালিকা (<span id="totalCount">০</span> জন)</span>
+                <div class="form-actions" style="margin:0;">
+                    <button class="btn btn-ghost" onclick="importDemo()">📥 ডেমো ৩০ জন ইমপোর্ট</button>
+                    <button class="btn btn-ghost" onclick="exportJson()">⬇️ ব্যাকআপ (JSON)</button>
+                    <button class="btn btn-ghost" onclick="loadList()">🔄 রিফ্রেশ</button>
+                    <a class="btn" href="../scholars/index.html" target="_blank" rel="noopener">👁️ পাবলিক পেজ</a>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <input type="search" id="listSearch" class="search-box" placeholder="🔍 নাম, স্থান বা শাস্ত্র লিখে খুঁজুন" oninput="renderTable()">
+                <p class="hint" style="margin:8px 0 0;">
+                    প্রতিটি নামে ক্লিক করে উস্তাদ ও ছাত্র যোগ করুন। সম্পর্ক একবার যোগ করলেই দুই দিকেই দেখা যাবে।
+                </p>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>নাম</th>
+                            <th>মৃত্যু</th>
+                            <th>স্থান</th>
+                            <th>শাস্ত্র</th>
+                            <th>উস্তাদ</th>
+                            <th>ছাত্র</th>
+                            <th style="text-align:center;">অ্যাকশন</th>
+                        </tr>
+                    </thead>
+                    <tbody id="listBody">
+                        <tr><td colspan="7" class="empty-row">লোড হচ্ছে…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ═══ ২. ফর্ম ═══ -->
+        <div class="card" id="formCard">
+            <div class="card-title">
+                <span id="formTitle">➕ নতুন মনীষী যোগ করুন</span>
+                <button class="btn btn-ghost" onclick="resetForm()">✕ ফর্ম খালি করুন</button>
+            </div>
+
+            <div class="card-body">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>নাম *</label>
+                        <input type="text" id="fName" placeholder="যেমন: ইমাম বুখারী">
+                    </div>
+                    <div class="form-group">
+                        <label>মৃত্যু (হিজরি ও খ্রিস্টাব্দ)</label>
+                        <input type="text" id="fDeath" placeholder="যেমন: ২৫৬ হি./৮৭০ খ্রি.">
+                    </div>
+                    <div class="form-group">
+                        <label>স্থান</label>
+                        <input type="text" id="fPlace" placeholder="যেমন: বুখারা">
+                    </div>
+                    <div class="form-group">
+                        <label>শাস্ত্র / বিষয়</label>
+                        <input type="text" id="fField" placeholder="যেমন: হাদিস">
+                    </div>
+                    <div class="form-group full">
+                        <label>সংক্ষিপ্ত জীবনী</label>
+                        <textarea id="fBio" placeholder="৩–৫ বাক্যে পরিচিতি লিখুন।"></textarea>
+                    </div>
+                    <div class="form-group full">
+                        <label>উস্তাদগণ</label>
+                        <div class="teacher-picker">
+                            <input type="text" id="teacherInput" list="teacherOptions"
+                                   placeholder="নাম লিখে বাছুন, তারপর “যোগ করুন” চাপুন" autocomplete="off">
+                            <datalist id="teacherOptions"></datalist>
+                            <button class="btn btn-ghost" type="button" onclick="addTeacher()">+ যোগ করুন</button>
+                        </div>
+                        <div class="chips" id="teacherChips"></div>
+                        <span class="hint">যিনি শিখিয়েছেন তাঁকে যোগ করুন। ছাত্রের তালিকা স্বয়ংক্রিয়ভাবে তৈরি হবে।</span>
+                    </div>
+                    <div class="form-group full">
+                        <label>সূত্র (প্রতি লাইনে একটি)</label>
+                        <textarea id="fSources" placeholder="যেমন: সিয়ারু আ‘লামিন নুবালা, ৬/৩৯০"></textarea>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn" id="saveBtn" onclick="savePerson()">💾 সংরক্ষণ করুন</button>
+                    <button class="btn btn-ghost" onclick="resetForm()">বাতিল</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        let people = [];
+        let teacherIds = [];
+        let editingId = null;
+
+        const $ = id => document.getElementById(id);
+        const val = id => ($(id).value || '').trim();
+
+        function toast(msg, isErr) {
+            const t = $('toast');
+            t.textContent = msg;
+            t.className = 'toast show' + (isErr ? ' err' : '');
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => { t.className = 'toast'; }, 3000);
+        }
+
+        function errText(e) {
+            if (e && (e.code === 'permission-denied' || /permission/i.test(e.message || ''))) {
+                return 'অনুমতি নেই — Firestore Rules-এ scholars কালেকশনের নিয়ম প্রকাশ করা হয়েছে কি না দেখুন।';
+            }
+            return 'সমস্যা: ' + ((e && e.message) || e);
+        }
+
+        function byId(id) { return people.find(p => p.id === id); }
+        function teachersOf(p) { return Array.isArray(p.teachers) ? p.teachers : []; }
+        function studentsOf(id) { return people.filter(p => teachersOf(p).includes(id)); }
+
+        /* ── তালিকা ───────────────────────────────────────────── */
+        async function loadList() {
+            try {
+                const snap = await db.collection('scholars').get();
+                people = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+                $('totalCount').textContent = toBengaliNumber(people.length);
+                renderTable();
+            } catch (e) {
+                $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' + errText(e) + '</td></tr>';
+            }
+        }
+
+        function renderTable() {
+            const q = ($('listSearch').value || '').trim().toLowerCase();
+            const list = q
+                ? people.filter(p => [p.name, p.place, p.field, p.death].filter(Boolean).join(' ').toLowerCase().includes(q))
+                : people.slice();
+
+            list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
+
+            if (!list.length) {
+                $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' +
+                    (people.length ? 'এই খোঁজে কেউ নেই।' : 'এখনো কোনো নাম নেই। “ডেমো ৩০ জন ইমপোর্ট” চাপুন বা নিচের ফর্মে নতুন নাম যোগ করুন।') +
+                    '</td></tr>';
+                return;
+            }
+
+            $('listBody').innerHTML = list.map(p =>
+                '<tr>' +
+                    '<td><b>' + esc(p.name || 'নামহীন') + '</b></td>' +
+                    '<td>' + esc(p.death || '—') + '</td>' +
+                    '<td>' + esc(p.place || '—') + '</td>' +
+                    '<td>' + esc(p.field || '—') + '</td>' +
+                    '<td>' + toBengaliNumber(teachersOf(p).length) + '</td>' +
+                    '<td>' + toBengaliNumber(studentsOf(p.id).length) + '</td>' +
+                    '<td style="text-align:center;white-space:nowrap;">' +
+                        '<button class="btn btn-ghost" onclick="editPerson(\'' + p.id + '\')">✏️ সম্পাদনা</button> ' +
+                        '<button class="btn btn-danger" onclick="delPerson(\'' + p.id + '\')">🗑️</button>' +
+                    '</td>' +
+                '</tr>').join('');
+        }
+
+        /* ── ফর্ম ──────────────────────────────────────────────── */
+        function resetForm() {
+            editingId = null;
+            teacherIds = [];
+            ['fName', 'fDeath', 'fPlace', 'fField', 'fBio', 'fSources', 'teacherInput'].forEach(id => { $(id).value = ''; });
+            $('formTitle').textContent = '➕ নতুন মনীষী যোগ করুন';
+            $('saveBtn').textContent = '💾 সংরক্ষণ করুন';
+            renderChips();
+        }
+
+        function editPerson(id) {
+            const p = byId(id);
+            if (!p) return;
+            editingId = id;
+            $('fName').value = p.name || '';
+            $('fDeath').value = p.death || '';
+            $('fPlace').value = p.place || '';
+            $('fField').value = p.field || '';
+            $('fBio').value = p.bio || '';
+            $('fSources').value = (Array.isArray(p.sources) ? p.sources : []).join('\n');
+            teacherIds = teachersOf(p).filter(t => byId(t));
+            $('formTitle').textContent = '✏️ সম্পাদনা: ' + (p.name || '');
+            $('saveBtn').textContent = '💾 পরিবর্তন সংরক্ষণ করুন';
+            renderChips();
+            $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function fillOptions() {
+            const used = new Set(teacherIds);
+            $('teacherOptions').innerHTML = people
+                .filter(p => p.id !== editingId && !used.has(p.id))
+                .map(p => '<option value="' + esc(p.name || '') + '"></option>')
+                .join('');
+        }
+
+        function renderChips() {
+            $('teacherChips').innerHTML = teacherIds.map(id => {
+                const p = byId(id);
+                return '<span class="chip">' + esc(p ? p.name : id) +
+                    ' <button type="button" onclick="removeTeacher(\'' + id + '\')" title="সরান">✕</button></span>';
+            }).join('');
+            fillOptions();
+        }
+
+        function findByName(name) {
+            const n = String(name || '').trim().toLowerCase();
+            return people.find(p => String(p.name || '').trim().toLowerCase() === n);
+        }
+
+        function addTeacher() {
+            const typed = $('teacherInput').value;
+            const p = findByName(typed);
+            if (!p) { toast('এই নামে কেউ নেই। আগে সেই ব্যক্তিকে যোগ করুন।', true); return; }
+            if (p.id === editingId) { toast('নিজেকে নিজের উস্তাদ করা যাবে না।', true); return; }
+            if (teacherIds.includes(p.id)) { toast('এই উস্তাদ আগেই যোগ করা আছে।', true); return; }
+            teacherIds.push(p.id);
+            $('teacherInput').value = '';
+            renderChips();
+        }
+
+        function removeTeacher(id) {
+            teacherIds = teacherIds.filter(t => t !== id);
+            renderChips();
+        }
+
+        async function savePerson() {
+            const name = val('fName');
+            if (!name) { toast('নাম লিখতে হবে।', true); $('fName').focus(); return; }
+
+            $('saveBtn').disabled = true;
+            const data = {
+                name: name,
+                death: val('fDeath'),
+                place: val('fPlace'),
+                field: val('fField'),
+                bio: val('fBio'),
+                teachers: teacherIds.slice(),
+                sources: val('fSources').split('\n').map(s => s.trim()).filter(Boolean),
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            const id = editingId || ('p' + Date.now().toString(36));
+
+            try {
+                await db.collection('scholars').doc(id).set(data, { merge: true });
+                toast(editingId ? 'পরিবর্তন সংরক্ষিত হয়েছে ✓' : 'নতুন নাম যোগ হয়েছে ✓');
+                resetForm();
+                await loadList();
+            } catch (e) {
+                toast(errText(e), true);
+            } finally {
+                $('saveBtn').disabled = false;
+            }
+        }
+
+        async function delPerson(id) {
+            const p = byId(id);
+            if (!p) return;
+            if (!confirm('“' + (p.name || '') + '” মুছে ফেলবেন?\nএর সঙ্গে যুক্ত উস্তাদ-ছাত্রের সম্পর্কও মুছে যাবে।')) return;
+
+            try {
+                await db.collection('scholars').doc(id).delete();
+
+                const affected = people.filter(x => teachersOf(x).includes(id));
+                for (const x of affected) {
+                    await db.collection('scholars').doc(x.id).update({
+                        teachers: teachersOf(x).filter(t => t !== id)
+                    });
+                }
+
+                if (editingId === id) resetForm();
+                toast('মুছে ফেলা হয়েছে।');
+                await loadList();
+            } catch (e) {
+                toast(errText(e), true);
+            }
+        }
+
+        /* ── ডেমো ইমপোর্ট ও ব্যাকআপ ─────────────────────────── */
+        async function importDemo() {
+            if (!confirm('ডেমোর ৩০ জন যোগ করা হবে। আগে থেকে থাকা একই নামের নথি বদলাবে না। চালিয়ে যাবেন?')) return;
+            try {
+                const res = await fetch('../scholars/demo-data.json', { cache: 'no-cache' });
+                const json = await res.json();
+                const existing = new Set(people.map(p => p.id));
+                const batch = db.batch();
+                let added = 0;
+
+                (json.people || []).forEach(p => {
+                    if (!p.id || existing.has(p.id)) return;
+                    const data = Object.assign({}, p);
+                    delete data.id;
+                    data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+                    batch.set(db.collection('scholars').doc(p.id), data);
+                    added++;
+                });
+
+                if (!added) { toast('ডেমো ডেটা আগেই যোগ করা আছে।'); return; }
+                await batch.commit();
+                toast(toBengaliNumber(added) + ' জন যোগ হয়েছে ✓');
+                await loadList();
+            } catch (e) {
+                toast(errText(e), true);
+            }
+        }
+
+        function exportJson() {
+            if (!people.length) { toast('ব্যাকআপ নেওয়ার মতো তথ্য নেই।', true); return; }
+            const data = {
+                updated: new Date().toISOString().slice(0, 10),
+                people: people.map(p => ({
+                    id: p.id, name: p.name || '', death: p.death || '', place: p.place || '',
+                    field: p.field || '', bio: p.bio || '',
+                    teachers: teachersOf(p),
+                    sources: Array.isArray(p.sources) ? p.sources : []
+                }))
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'scholars-' + new Date().toISOString().slice(0, 10) + '.json';
+            a.click();
+            URL.revokeObjectURL(a.href);
+            toast('ব্যাকআপ ডাউনলোড হয়েছে।');
+        }
+
+        onStaffReady(() => loadList());
+    </script>
+</body>
+</html>
