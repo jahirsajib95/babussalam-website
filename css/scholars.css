@@ -177,7 +177,7 @@
 
 .sch-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     margin-top: 16px;
     align-items: start;
@@ -341,6 +341,7 @@
     color: #24322a;
 }
 
+#schModalBody h3,
 .sch-detail h3 {
     margin: 0 0 8px;
     font-size: .9rem;
@@ -408,8 +409,79 @@
     color: #7b8a80;
 }
 
+/* ── ডায়ালগ বক্স (পরিচিতি) ── */
+.sch-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.sch-modal[hidden] { display: none; }
+
+.sch-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 26, 18, .55);
+    opacity: 0;
+    transition: opacity .22s ease;
+    backdrop-filter: blur(2px);
+}
+
+.sch-modal-card {
+    position: relative;
+    width: 100%;
+    max-width: 560px;
+    max-height: 86vh;
+    overflow: auto;
+    padding: 22px 22px 20px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+    transform: translateY(18px) scale(.96);
+    opacity: 0;
+    transition: transform .26s cubic-bezier(.2, .9, .25, 1), opacity .22s ease;
+}
+
+.sch-modal.is-open .sch-modal-backdrop { opacity: 1; }
+
+.sch-modal.is-open .sch-modal-card {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+}
+
+.sch-modal-close {
+    position: absolute;
+    top: 12px;
+    inset-inline-end: 12px;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 50%;
+    background: #f1f5f2;
+    color: #0F5132;
+    font-size: .95rem;
+    cursor: pointer;
+}
+
+.sch-modal-close:hover {
+    background: #0F5132;
+    color: #fff;
+}
+
+#schModalBody h2 {
+    margin: 0 0 6px;
+    padding-inline-end: 36px;
+    font-size: 1.25rem;
+    color: #0F5132;
+}
+
 @media (max-width: 820px) {
-    .sch-layout {
+    .sch-layout,
+    .sch-layout.is-graph {
         grid-template-columns: 1fr;
     }
 
@@ -420,5 +492,10 @@
 
     .sch-hero h1 {
         font-size: 1.2rem;
+    }
+
+    .sch-modal-card {
+        padding: 18px 16px;
+        max-height: 90vh;
     }
 }

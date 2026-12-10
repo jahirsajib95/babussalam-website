@@ -170,18 +170,18 @@
             <input type="search" id="schSearch" placeholder="🔍 নাম লিখে খুঁজুন (যেমন: বুখারী, গাঙ্গুহী)" autocomplete="off">
             <button class="sch-btn" id="schReset" type="button">↺ সব শাখা</button>
             <div class="sch-views" role="group" aria-label="দেখার ধরন">
-                <button class="sch-view is-on" id="viewList" type="button">☰ তালিকা</button>
-                <button class="sch-view" id="viewGraph" type="button">🌳 গ্রাফ</button>
+                <button class="sch-view" id="viewList" type="button">☰ তালিকা</button>
+                <button class="sch-view is-on" id="viewGraph" type="button">🌳 গ্রাফ</button>
             </div>
         </div>
     </section>
 
     <div class="sch-note" id="schDemoNote" hidden>
-        এখন <b>ডেমো ডেটা</b> দেখানো হচ্ছে (৩০ জন)। পোর্টালের “মনীষী তালিকা” পেজ থেকে নিজের তথ্য যোগ করলে সেটিই দেখাবে।
+        এখন <b>ডেমো ডেটা</b> দেখানো হচ্ছে (৫৫ জন)। পোর্টালের “মনীষী তালিকা” পেজ থেকে নিজের তথ্য যোগ করলে সেটিই দেখাবে।
     </div>
 
-    <div class="sch-layout" id="schLayout">
-        <section class="sch-card" id="schListCard">
+    <div class="sch-layout is-graph" id="schLayout">
+        <section class="sch-card" id="schListCard" hidden>
             <div class="sch-card-head">🗂️ সিলসিলার শাখা</div>
             <div class="sch-result-count" id="schCount"></div>
             <div class="sch-tree" id="schTree">
@@ -189,7 +189,7 @@
             </div>
         </section>
 
-        <section class="sch-card" id="schGraphCard" hidden>
+        <section class="sch-card" id="schGraphCard">
             <div class="sch-card-head">
                 <span>🌳 সিলসিলার গ্রাফ</span>
                 <span class="sch-head-note" id="schGraphCount"></span>
@@ -197,11 +197,17 @@
             <div class="sch-graph" id="schGraph"></div>
         </section>
 
-        <aside class="sch-card sch-detail" id="schDetail">
-            <p class="sch-empty">বাঁ দিকের তালিকা থেকে যেকোনো নামে ক্লিক করুন। তারপর সেই ব্যক্তির উস্তাদ, ছাত্র ও জীবনী এখানে দেখা যাবে।</p>
-        </aside>
     </div>
 </main>
+
+<!-- ═══ পরিচিতির ডায়ালগ বক্স ═══ -->
+<div class="sch-modal" id="schModal" hidden>
+    <div class="sch-modal-backdrop" data-close="1"></div>
+    <div class="sch-modal-card" role="dialog" aria-modal="true" aria-labelledby="schModalTitle">
+        <button type="button" class="sch-modal-close" data-close="1" aria-label="বন্ধ করুন">✕</button>
+        <div id="schModalBody"></div>
+    </div>
+</div>
 
 <div id="footer-placeholder">
 <!-- inc:start footer-placeholder -->

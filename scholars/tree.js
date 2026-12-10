@@ -1,6 +1,7 @@
 /* ==========================================================================
    ফাইল লোকেশন: scholars/tree.js
-   বিবরণ: মনীষীদের সিলসিলা — পাবলিক ট্রি, সার্চ ও তথ্য প্যানেল।
+   বিবরণ: মনীষীদের সিলসিলা — গ্রাফ (ডিফল্ট) ও তালিকা ভিউ, অ্যানিমেশন,
+          নামে ক্লিক করলে ডায়ালগ বক্সে পরিচিতি।
    ডেটা: Firestore 'scholars' কালেকশন। খালি থাকলে demo-data.json দেখায়।
    ========================================================================== */
 
@@ -9,6 +10,13 @@
 
     const COLLECTION = 'scholars';
     const DEMO_URL = 'demo-data.json';
+    const NS = 'http://www.w3.org/2000/svg';
+
+    // গ্রাফের মাপ
+    const XSTEP = 200;
+    const YSTEP = 40;
+    const PAD = 26;
+    const DUR = 460;           // অ্যানিমেশনের সময় (মিলিসেকেন্ড)
 
     const state = {
         people: [],
@@ -17,11 +25,20 @@
         expanded: new Set(),
         rootId: null,
         activeId: null,
-        view: 'list',
+        view: 'graph',         // ডিফল্ট: গ্রাফ
         isDemo: true
     };
 
     let els = {};
+
+    /* ── গ্রাফের অবস্থা ── */
+    const pos = new Map();          // id -> { x, y } (বর্তমান অবস্থান)
+    const nodeEls = new Map();      // id -> <g>
+    const linkEls = new Map();      // "a>b" -> <path>
+    let svgParts = null;            // { svg, gLinks, gNodes }
+    let rafId = null;
+    let finalizeTimer = null;
+    let liveLinks = new Set();       // এখন যে লিংকগুলো দেখা যাচ্ছে
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
@@ -29,7 +46,7 @@
         }[c]));
     }
 
-    /* ── সূচি তৈরি ───────────────────────────────────────────── */
+    /* ── সূচি ─────────────────────────────────────────────────── */
     function buildIndex() {
         state.byId.clear();
         state.childrenOf.clear();
@@ -67,7 +84,14 @@
             .filter(Boolean);
     }
 
-    /* ── ট্রি আঁকা ────────────────────────────────────────────── */
+    function graphRoots() {
+        if (state.rootId && state.byId.has(String(state.rootId))) {
+            return [state.byId.get(String(state.rootId))];
+        }
+        return roots();
+    }
+
+    /* ── তালিকা ভিউ ───────────────────────────────────────────── */
     function nodeHtml(person, seen) {
         const kids = studentsOf(person.id).filter(k => !seen.has(String(k.id)));
         const open = state.expanded.has(String(person.id));
@@ -141,94 +165,7 @@
             : '<div class="sch-loading">এই নামে কেউ নেই। অন্য বানান দিয়ে চেষ্টা করুন।</div>';
     }
 
-    /* ── তথ্য প্যানেল ─────────────────────────────────────────── */
-    function chip(person) {
-        return '<button type="button" class="sch-chip" data-open="' + esc(person.id) + '">' +
-            esc(person.name || 'নামহীন') + '</button>';
-    }
-
-    function renderDetail(id) {
-        const p = state.byId.get(String(id));
-        if (!p) return;
-
-        state.activeId = String(p.id);
-
-        const teachers = teacherList(p);
-        const students = studentsOf(p.id);
-        const srcs = Array.isArray(p.sources) ? p.sources.filter(Boolean) : [];
-
-        els.detail.innerHTML =
-            '<h2>' + esc(p.name || 'নামহীন') + '</h2>' +
-            '<p class="sch-meta">' +
-                (p.death ? 'মৃত্যু: ' + esc(p.death) + '<br>' : '') +
-                (p.place ? 'স্থান: ' + esc(p.place) + '<br>' : '') +
-                (p.field ? 'শাস্ত্র: ' + esc(p.field) : '') +
-            '</p>' +
-            '<p class="sch-bio">' + esc(p.bio || 'জীবনী যোগ করা হয়নি।') + '</p>' +
-            '<h3>উস্তাদগণ (' + teachers.length + ')</h3>' +
-            '<div class="sch-chips">' +
-                (teachers.length ? teachers.map(chip).join('') : '<span class="sch-empty">তথ্য নেই</span>') +
-            '</div>' +
-            '<h3>ছাত্রগণ (' + students.length + ')</h3>' +
-            '<div class="sch-chips">' +
-                (students.length ? students.map(chip).join('') : '<span class="sch-empty">তথ্য নেই</span>') +
-            '</div>' +
-            '<h3>সূত্র</h3>' +
-            (srcs.length
-                ? '<ul class="sch-srcs">' + srcs.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
-                : '<p class="sch-empty" style="margin-top:-6px;">সূত্র যোগ করা হয়নি।</p>') +
-            '<button type="button" class="sch-focus-btn" id="schFocus" data-focus="' + esc(p.id) + '">' +
-                'এই ব্যক্তিকে কেন্দ্রে আনুন</button>';
-
-        setUrl(p.id);
-        refresh();
-    }
-
-    /* ── ঠিকানা (deep link) ───────────────────────────────────── */
-    function setUrl(id) {
-        try {
-            const url = new URL(location.href);
-            url.searchParams.set('id', id);
-            history.replaceState(null, '', url);
-        } catch (e) { /* পুরোনো ব্রাউজারে সমস্যা হলে চুপচাপ এড়িয়ে যাই */ }
-    }
-
-    function clearUrl() {
-        try {
-            const url = new URL(location.href);
-            url.searchParams.delete('id');
-            history.replaceState(null, '', url);
-        } catch (e) { /* কিছু করার নেই */ }
-    }
-
-    /* ── গ্রাফ ভিউ (D3-ধাঁচের অনুভূমিক ট্রি) ─────────────────── */
-    const XSTEP = 190;
-    const YSTEP = 40;
-    const PAD = 24;
-
-    function refresh() {
-        if (state.view === 'graph') renderGraph();
-        else renderTree();
-    }
-
-    function setView(view) {
-        state.view = view;
-        const graph = view === 'graph';
-        els.listCard.hidden = graph;
-        els.graphCard.hidden = !graph;
-        els.layout.classList.toggle('is-graph', graph);
-        els.viewList.classList.toggle('is-on', !graph);
-        els.viewGraph.classList.toggle('is-on', graph);
-        refresh();
-    }
-
-    function graphRoots() {
-        if (state.rootId && state.byId.has(String(state.rootId))) {
-            return [state.byId.get(String(state.rootId))];
-        }
-        return roots();
-    }
-
+    /* ── গ্রাফের গণনা ─────────────────────────────────────────── */
     function buildGraphNode(person, depth, seen) {
         const kids = studentsOf(person.id).filter(k => !seen.has(String(k.id)));
         const node = {
@@ -260,10 +197,82 @@
     function flattenGraph(node, out) {
         out.nodes.push(node);
         node.children.forEach(c => {
-            out.links.push([node, c]);
+            out.links.push([node.id, c.id]);
             flattenGraph(c, out);
         });
         return out;
+    }
+
+    function ensureSvg(width, height) {
+        if (!svgParts) {
+            const svg = document.createElementNS(NS, 'svg');
+            svg.setAttribute('role', 'img');
+            svg.setAttribute('aria-label', 'মনীষীদের সিলসিলার গ্রাফ');
+            const gLinks = document.createElementNS(NS, 'g');
+            const gNodes = document.createElementNS(NS, 'g');
+            svg.appendChild(gLinks);
+            svg.appendChild(gNodes);
+            els.graph.innerHTML = '';
+            els.graph.appendChild(svg);
+            svgParts = { svg: svg, gLinks: gLinks, gNodes: gNodes };
+        }
+        svgParts.svg.setAttribute('width', String(width));
+        svgParts.svg.setAttribute('height', String(height));
+    }
+
+    function createNodeEl(node, at) {
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'sch-gnode' + (node.hasKids ? ' has-kids' : ''));
+        g.setAttribute('transform', 'translate(' + at.x + ',' + at.y + ')');
+        g.style.opacity = '0';
+
+        const circle = document.createElementNS(NS, 'circle');
+        circle.setAttribute('class', 'sch-gdot' + (node.hasKids ? ' has-kids' : '') + (node.open ? ' is-open' : ''));
+        circle.setAttribute('cx', '0');
+        circle.setAttribute('cy', '0');
+        circle.setAttribute('r', '7');
+        if (node.hasKids) circle.setAttribute('data-gtoggle', node.id);
+
+        const title = document.createElementNS(NS, 'title');
+        title.textContent = [node.person.name, node.person.death, node.person.field].filter(Boolean).join(' · ');
+        circle.appendChild(title);
+
+        const glyph = document.createElementNS(NS, 'text');
+        glyph.setAttribute('class', 'sch-gglyph');
+        glyph.setAttribute('x', '0');
+        glyph.setAttribute('y', '3.4');
+        glyph.textContent = node.hasKids ? (node.open ? '−' : '+') : '';
+
+        const label = document.createElementNS(NS, 'text');
+        label.setAttribute('class', 'sch-glabel');
+        label.setAttribute('x', '17');
+        label.setAttribute('y', '4');
+        label.setAttribute('data-open', node.id);
+        label.textContent = node.person.name || '';
+
+        g.appendChild(circle);
+        g.appendChild(glyph);
+        g.appendChild(label);
+        svgParts.gNodes.appendChild(g);
+        nodeEls.set(node.id, g);
+        return g;
+    }
+
+    function updateNodeEl(node) {
+        const g = nodeEls.get(node.id);
+        if (!g) return;
+        g.classList.toggle('is-active', state.activeId === node.id);
+        const circle = g.querySelector('circle');
+        const glyph = g.querySelector('.sch-gglyph');
+        if (circle) {
+            circle.classList.toggle('is-open', node.open);
+            circle.classList.toggle('has-kids', node.hasKids);
+            if (node.hasKids) circle.setAttribute('data-gtoggle', node.id);
+            else circle.removeAttribute('data-gtoggle');
+            const title = circle.querySelector('title');
+            if (title) title.textContent = [node.person.name, node.person.death, node.person.field].filter(Boolean).join(' · ');
+        }
+        if (glyph) glyph.textContent = node.hasKids ? (node.open ? '−' : '+') : '';
     }
 
     function renderGraph() {
@@ -275,52 +284,229 @@
         }
 
         const counter = { n: 0 };
-        const out = { nodes: [], links: [] };
         const tops = graphRoots().map(r => buildGraphNode(r, 0, new Set()));
-        tops.forEach(n => assignY(n, counter));
-        tops.forEach(n => flattenGraph(n, out));
+        tops.forEach(t => assignY(t, counter));
+
+        const out = { nodes: [], links: [] };
+        tops.forEach(t => flattenGraph(t, out));
 
         const maxDepth = out.nodes.reduce((m, n) => Math.max(m, n.depth), 0);
-        const width = PAD * 2 + maxDepth * XSTEP + 240;
+        const width = PAD * 2 + maxDepth * XSTEP + 260;
         const height = PAD * 2 + Math.max(1, counter.n) * YSTEP;
-        const px = n => PAD + n.depth * XSTEP;
-        const py = n => PAD + n.y * YSTEP + 14;
+        ensureSvg(width, height);
 
-        const links = out.links.map(pair => {
-            const s = pair[0], t = pair[1];
-            const sx = px(s), sy = py(s), tx = px(t), ty = py(t);
-            const mx = (sx + tx) / 2;
-            return '<path class="sch-link" d="M' + sx + ',' + sy +
-                ' C' + mx + ',' + sy + ' ' + mx + ',' + ty + ' ' + tx + ',' + ty + '"></path>';
-        }).join('');
+        const targets = new Map();
+        out.nodes.forEach(n => targets.set(n.id, {
+            x: PAD + n.depth * XSTEP,
+            y: PAD + n.y * YSTEP + 14
+        }));
 
-        const nodes = out.nodes.map(n => {
-            const x = px(n), y = py(n);
-            const active = state.activeId === n.id;
-            const tip = esc([n.person.name, n.person.death, n.person.field].filter(Boolean).join(' · '));
-            const glyph = n.hasKids ? (n.open ? '−' : '+') : '';
+        const parentOf = new Map();
+        out.links.forEach(pair => parentOf.set(pair[1], pair[0]));
 
-            return '<g class="sch-gnode' + (active ? ' is-active' : '') + '">' +
-                '<circle class="sch-gdot' + (n.hasKids ? ' has-kids' : '') + (n.open ? ' is-open' : '') +
-                    '" cx="' + x + '" cy="' + y + '" r="7"' +
-                    (n.hasKids ? ' data-gtoggle="' + n.id + '"' : '') + '><title>' + tip + '</title></circle>' +
-                (glyph ? '<text class="sch-gglyph" x="' + x + '" y="' + (y + 3.4) + '">' + glyph + '</text>' : '') +
-                '<text class="sch-glabel" x="' + (x + 17) + '" y="' + (y + 4) + '" data-open="' + n.id + '">' +
-                    esc(n.person.name || '') + '</text>' +
-            '</g>';
-        }).join('');
+        // নতুন নোড: বাবার বর্তমান জায়গা থেকে শুরু করে বেড়ে উঠবে
+        const fresh = new Set();
+        out.nodes.forEach(n => {
+            if (nodeEls.has(n.id)) {
+                updateNodeEl(n);
+                return;
+            }
+            const parentPos = parentOf.has(n.id) ? pos.get(parentOf.get(n.id)) : null;
+            const start = parentPos || targets.get(n.id);
+            pos.set(n.id, { x: start.x, y: start.y });
+            createNodeEl(n, start);
+            fresh.add(n.id);
+        });
 
-        els.graph.innerHTML = '<svg width="' + width + '" height="' + height +
-            '" role="img" aria-label="মনীষীদের সিলসিলার গ্রাফ">' + links + nodes + '</svg>';
+        // লিংকের পথ
+        const wanted = new Set();
+        out.links.forEach(pair => {
+            const key = pair[0] + '>' + pair[1];
+            wanted.add(key);
+            if (linkEls.has(key)) return;
+            const path = document.createElementNS(NS, 'path');
+            path.setAttribute('class', 'sch-link');
+            path.setAttribute('d', '');
+            svgParts.gLinks.appendChild(path);
+            linkEls.set(key, path);
+        });
+
+        liveLinks = wanted;
+        animateGraph(out, targets, fresh);
 
         const note = out.nodes.length + ' জন দেখা যাচ্ছে · বৃত্তে (+) চাপলে শাখা খুলবে, নামে চাপলে পরিচিতি';
-        els.count.textContent = note;
+        if (els.count) els.count.textContent = note;
         if (els.graphCount) els.graphCount.textContent = note;
     }
 
-    function openPerson(id) {
-        state.rootId = null;
-        renderDetail(id);
+    function linkPath(a, b) {
+        const sx = a.x, sy = a.y, tx = b.x, ty = b.y;
+        const mx = (sx + tx) / 2;
+        return 'M' + sx.toFixed(1) + ',' + sy.toFixed(1) +
+            ' C' + mx.toFixed(1) + ',' + sy.toFixed(1) +
+            ' ' + mx.toFixed(1) + ',' + ty.toFixed(1) +
+            ' ' + tx.toFixed(1) + ',' + ty.toFixed(1);
+    }
+
+    function animateGraph(out, targets, fresh) {
+        if (rafId) cancelAnimationFrame(rafId);
+        if (finalizeTimer) clearTimeout(finalizeTimer);
+
+        const from = new Map();
+        nodeEls.forEach((el, id) => {
+            const p = pos.get(id) || { x: 0, y: 0 };
+            from.set(id, { x: p.x, y: p.y });
+        });
+
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const span = reduce ? 1 : DUR;
+        const start = performance.now();
+        let stopped = false;
+
+        function applyAt(e) {
+            nodeEls.forEach((el, id) => {
+                const to = targets.get(id);
+                if (!to) return;
+                const f = from.get(id) || to;
+                const x = f.x + (to.x - f.x) * e;
+                const y = f.y + (to.y - f.y) * e;
+                pos.set(id, { x: x, y: y });
+                el.setAttribute('transform', 'translate(' + x.toFixed(2) + ',' + y.toFixed(2) + ')');
+                el.style.opacity = fresh.has(id) ? String(e) : '1';
+            });
+
+            out.links.forEach(pair => {
+                const path = linkEls.get(pair[0] + '>' + pair[1]);
+                if (!path) return;
+                const a = pos.get(pair[0]);
+                const b = pos.get(pair[1]);
+                if (a && b) path.setAttribute('d', linkPath(a, b));
+            });
+        }
+
+        function finish() {
+            if (stopped) return;
+            stopped = true;
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = null;
+            clearTimeout(finalizeTimer);
+            applyAt(1);
+            cleanup(targets);
+        }
+
+        function frame(now) {
+            const t = Math.min(1, (now - start) / span);
+            applyAt(1 - Math.pow(1 - t, 3));
+            if (t < 1) rafId = requestAnimationFrame(frame);
+            else finish();
+        }
+
+        // ট্যাব পিছনে থাকলে rAF থেমে থাকে — তাই একটা নিরাপত্তা টাইমারও রাখি
+        finalizeTimer = setTimeout(finish, span + 350);
+        rafId = requestAnimationFrame(frame);
+    }
+
+    // বন্ধ হওয়া শাখার নোড ও লিংক সরানো
+    function cleanup(targets) {
+        linkEls.forEach((path, key) => {
+            if (liveLinks.has(key)) return;
+            path.remove();
+            linkEls.delete(key);
+        });
+
+        const dead = [];
+        nodeEls.forEach((el, id) => {
+            if (!targets.has(id)) dead.push(id);
+            else {
+                const p = pos.get(id);
+                if (p) el.setAttribute('transform', 'translate(' + p.x.toFixed(2) + ',' + p.y.toFixed(2) + ')');
+            }
+        });
+
+        dead.forEach(id => {
+            const el = nodeEls.get(id);
+            el.style.transition = 'opacity .18s ease';
+            el.style.opacity = '0';
+            setTimeout(() => { el.remove(); }, 200);
+            nodeEls.delete(id);
+            pos.delete(id);
+        });
+    }
+
+    /* ── ডায়ালগ বক্স ──────────────────────────────────────────── */
+    function chip(person) {
+        return '<button type="button" class="sch-chip" data-open="' + esc(person.id) + '">' +
+            esc(person.name || 'নামহীন') + '</button>';
+    }
+
+    function openModal(id) {
+        const p = state.byId.get(String(id));
+        if (!p || !els.modal) return;
+
+        state.activeId = String(p.id);
+
+        const teachers = teacherList(p);
+        const students = studentsOf(p.id);
+        const srcs = Array.isArray(p.sources) ? p.sources.filter(Boolean) : [];
+
+        els.modalBody.innerHTML =
+            '<h2 id="schModalTitle">' + esc(p.name || 'নামহীন') + '</h2>' +
+            '<p class="sch-meta">' +
+                (p.death ? 'মৃত্যু: ' + esc(p.death) + '<br>' : '') +
+                (p.place ? 'স্থান: ' + esc(p.place) + '<br>' : '') +
+                (p.field ? 'শাস্ত্র: ' + esc(p.field) : '') +
+            '</p>' +
+            '<p class="sch-bio">' + esc(p.bio || 'জীবনী যোগ করা হয়নি।') + '</p>' +
+            '<h3>উস্তাদগণ (' + teachers.length + ')</h3>' +
+            '<div class="sch-chips">' +
+                (teachers.length ? teachers.map(chip).join('') : '<span class="sch-empty">তথ্য নেই</span>') +
+            '</div>' +
+            '<h3>ছাত্রগণ (' + students.length + ')</h3>' +
+            '<div class="sch-chips">' +
+                (students.length ? students.map(chip).join('') : '<span class="sch-empty">তথ্য নেই</span>') +
+            '</div>' +
+            '<h3>সূত্র</h3>' +
+            (srcs.length
+                ? '<ul class="sch-srcs">' + srcs.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
+                : '<p class="sch-empty" style="margin-top:-6px;">সূত্র যোগ করা হয়নি।</p>') +
+            '<button type="button" class="sch-focus-btn" data-focus="' + esc(p.id) + '">' +
+                'এই ব্যক্তিকে কেন্দ্রে আনুন</button>';
+
+        els.modal.hidden = false;
+        void els.modal.offsetWidth;   // আগের স্টাইল বাতিল করে ট্রানজিশন চালু করি
+        els.modal.classList.add('is-open');
+        document.body.style.overflow = 'hidden';
+
+        setUrl(p.id);
+        if (state.view === 'graph') {
+            nodeEls.forEach((el, nid) => el.classList.toggle('is-active', nid === state.activeId));
+        } else {
+            renderTree();
+        }
+    }
+
+    function closeModal() {
+        if (!els.modal || els.modal.hidden) return;
+        els.modal.classList.remove('is-open');
+        document.body.style.overflow = '';
+        setTimeout(() => { els.modal.hidden = true; }, 220);
+    }
+
+    /* ── ঠিকানা (deep link) ───────────────────────────────────── */
+    function setUrl(id) {
+        try {
+            const url = new URL(location.href);
+            url.searchParams.set('id', id);
+            history.replaceState(null, '', url);
+        } catch (e) { /* পুরোনো ব্রাউজারে সমস্যা হলে এড়িয়ে যাই */ }
+    }
+
+    function clearUrl() {
+        try {
+            const url = new URL(location.href);
+            url.searchParams.delete('id');
+            history.replaceState(null, '', url);
+        } catch (e) { /* কিছু করার নেই */ }
     }
 
     function focusPerson(id) {
@@ -328,7 +514,32 @@
         state.expanded = new Set([String(id)]);
         state.activeId = String(id);
         setUrl(id);
-        renderDetail(id);
+        closeModal();
+        refresh();
+    }
+
+    function resetTree() {
+        state.rootId = null;
+        state.activeId = null;
+        state.expanded = new Set(roots().map(r => String(r.id)));
+        clearUrl();
+        refresh();
+    }
+
+    /* ── ভিউ বদল ──────────────────────────────────────────────── */
+    function refresh() {
+        if (state.view === 'graph') renderGraph();
+        else renderTree();
+    }
+
+    function setView(view) {
+        state.view = view;
+        const graph = view === 'graph';
+        els.listCard.hidden = graph;
+        els.graphCard.hidden = !graph;
+        els.layout.classList.toggle('is-graph', graph);
+        els.viewList.classList.toggle('is-on', !graph);
+        els.viewGraph.classList.toggle('is-on', graph);
         refresh();
     }
 
@@ -343,17 +554,40 @@
                 renderTree();
                 return;
             }
-
             const open = e.target.closest('[data-open]');
-            if (open) openPerson(open.getAttribute('data-open'));
+            if (open) openModal(open.getAttribute('data-open'));
         });
 
-        els.detail.addEventListener('click', e => {
-            const open = e.target.closest('[data-open]');
-            if (open) { openPerson(open.getAttribute('data-open')); return; }
+        if (els.graph) {
+            els.graph.addEventListener('click', e => {
+                const toggle = e.target.closest('[data-gtoggle]');
+                if (toggle) {
+                    const id = toggle.getAttribute('data-gtoggle');
+                    if (state.expanded.has(id)) state.expanded.delete(id);
+                    else state.expanded.add(id);
+                    renderGraph();
+                    return;
+                }
+                const open = e.target.closest('[data-open]');
+                if (open) openModal(open.getAttribute('data-open'));
+            });
+        }
 
-            const focus = e.target.closest('[data-focus]');
-            if (focus) focusPerson(focus.getAttribute('data-focus'));
+        if (els.modal) {
+            els.modal.addEventListener('click', e => {
+                if (e.target.closest('[data-close]')) { closeModal(); return; }
+                const open = e.target.closest('[data-open]');
+                if (open && els.modalBody.contains(open)) {
+                    openModal(open.getAttribute('data-open'));
+                    return;
+                }
+                const focus = e.target.closest('[data-focus]');
+                if (focus) focusPerson(focus.getAttribute('data-focus'));
+            });
+        }
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeModal();
         });
 
         els.search.addEventListener('input', () => {
@@ -363,32 +597,7 @@
 
         els.viewList.addEventListener('click', () => setView('list'));
         els.viewGraph.addEventListener('click', () => setView('graph'));
-
-        if (els.graph) {
-            els.graph.addEventListener('click', e => {
-                const toggle = e.target.closest('[data-gtoggle]');
-                if (toggle) {
-                    const id = toggle.getAttribute('data-gtoggle');
-                    if (state.expanded.has(id)) state.expanded.delete(id);
-                    else state.expanded.add(id);
-                    refresh();
-                    return;
-                }
-                const open = e.target.closest('[data-open]');
-                if (open) openPerson(open.getAttribute('data-open'));
-            });
-        }
-
-        els.reset.addEventListener('click', () => {
-            els.search.value = '';
-            state.rootId = null;
-            state.activeId = null;
-            state.expanded = new Set(roots().map(r => String(r.id)));
-            clearUrl();
-            if (state.view !== 'list') setView('list');
-            refresh();
-            els.detail.innerHTML = '<p class="sch-empty">বাঁ দিকের তালিকা থেকে যেকোনো নামে ক্লিক করুন।</p>';
-        });
+        els.reset.addEventListener('click', resetTree);
     }
 
     /* ── ডেটা লোড ─────────────────────────────────────────────── */
@@ -410,7 +619,6 @@
             const snap = await db.collection(COLLECTION).get();
             return snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
         } catch (e) {
-            // নিয়ম প্রকাশ করা না হলে বা ইন্টারনেট না থাকলে ডেমো ডেটাই থাকবে
             console.warn('Firestore থেকে তথ্য আসেনি:', e && e.message);
             return [];
         }
@@ -419,24 +627,25 @@
     async function start() {
         els = {
             tree: document.getElementById('schTree'),
-            detail: document.getElementById('schDetail'),
             search: document.getElementById('schSearch'),
             reset: document.getElementById('schReset'),
             count: document.getElementById('schCount'),
-            graphCount: document.getElementById('schGraphCount'),
             note: document.getElementById('schDemoNote'),
             layout: document.getElementById('schLayout'),
             listCard: document.getElementById('schListCard'),
             graphCard: document.getElementById('schGraphCard'),
             graph: document.getElementById('schGraph'),
+            graphCount: document.getElementById('schGraphCount'),
             viewList: document.getElementById('viewList'),
-            viewGraph: document.getElementById('viewGraph')
+            viewGraph: document.getElementById('viewGraph'),
+            modal: document.getElementById('schModal'),
+            modalBody: document.getElementById('schModalBody')
         };
-        if (!els.tree) return;
+        if (!els.tree || !els.graph) return;
 
         bind();
 
-        let dbList = await fetchDb();
+        const dbList = await fetchDb();
         let list = dbList;
         if (!list.length) list = await fetchDemo();
 
@@ -446,20 +655,21 @@
         state.people = (list || []).filter(p => p && p.id && p.name);
         buildIndex();
         state.expanded = new Set(roots().map(r => String(r.id)));
-        refresh();
 
         const params = new URLSearchParams(location.search);
-        if (params.get('view') === 'graph') setView('graph');
+        if (params.get('view') === 'list') state.view = 'list';
+
+        setView(state.view);
 
         const wanted = params.get('id');
         if (wanted && state.byId.has(String(wanted))) {
-            renderDetail(wanted);
             let parent = teacherList(state.byId.get(String(wanted)))[0];
             while (parent) {
                 state.expanded.add(String(parent.id));
                 parent = teacherList(parent)[0];
             }
-            renderTree();
+            renderGraph();
+            openModal(wanted);
         }
     }
 
