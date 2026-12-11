@@ -13,8 +13,10 @@
     const NS = 'http://www.w3.org/2000/svg';
 
     // গ্রাফের মাপ
-    const XSTEP = 172;
-    const YSTEP = 40;
+    const XSTEP = 186;
+    const YSTEP = 42;
+    const LABEL_MAX = 19;      // প্রতি লাইনে সর্বোচ্চ অক্ষর
+    const LABEL_LINES = 2;     // নাম সর্বোচ্চ দুই লাইনে
     const PAD = 26;
     const DUR = 460;           // অ্যানিমেশনের সময় (মিলিসেকেন্ড)
 
@@ -39,6 +41,31 @@
     let rafId = null;
     let finalizeTimer = null;
     let liveLinks = new Set();       // এখন যে লিংকগুলো দেখা যাচ্ছে
+
+    /* ── লম্বা নাম ভেঙে দুই লাইনে ── */
+    function nameLines(name) {
+        const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+        const lines = [];
+        let cur = '';
+        words.forEach(w => {
+            let word = w;
+            while (word.length > LABEL_MAX) {           // একক বড় শব্দও ভাগ হবে
+                if (cur) { lines.push(cur); cur = ''; }
+                lines.push(word.slice(0, LABEL_MAX));
+                word = word.slice(LABEL_MAX);
+            }
+            if (!cur) cur = word;
+            else if ((cur + ' ' + word).length <= LABEL_MAX) cur += ' ' + word;
+            else { lines.push(cur); cur = word; }
+        });
+        if (cur) lines.push(cur);
+        if (lines.length > LABEL_LINES) {
+            const rest = lines.slice(LABEL_LINES - 1).join(' ');
+            lines.length = LABEL_LINES - 1;
+            lines.push(rest.slice(0, LABEL_MAX - 1).trimEnd() + '…');
+        }
+        return lines.length ? lines : [''];
+    }
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
@@ -248,7 +275,17 @@
         label.setAttribute('x', '17');
         label.setAttribute('y', '4');
         label.setAttribute('data-open', node.id);
-        label.textContent = node.person.name || '';
+        const lines = nameLines(node.person.name);
+        lines.forEach((line, i) => {
+            const tspan = document.createElementNS(NS, 'tspan');
+            tspan.setAttribute('x', '17');
+            tspan.setAttribute('dy', i === 0 ? String(4 - (lines.length - 1) * 7) : '15');
+            tspan.textContent = line;
+            label.appendChild(tspan);
+        });
+        const fullName = document.createElementNS(NS, 'title');
+        fullName.textContent = node.person.name || '';
+        label.appendChild(fullName);
 
         g.appendChild(circle);
         g.appendChild(glyph);
