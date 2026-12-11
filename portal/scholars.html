@@ -76,6 +76,7 @@
                     </tbody>
                 </table>
             </div>
+            <div class="list-more" id="listMore"></div>
         </div>
 
         <!-- ═══ ২. ফর্ম ═══ -->
@@ -143,6 +144,9 @@
         let people = [];
         let teacherIds = [];
         let editingId = null;
+        // তালিকা প্রথমে ছোট রাখি; চাইলে সব দেখানো যায়
+        const LIST_LIMIT = 10;
+        let listExpanded = false;
 
         const $ = id => document.getElementById(id);
         const val = id => ($(id).value || '').trim();
@@ -200,10 +204,13 @@
                 $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' +
                     (people.length ? 'এই খোঁজে কেউ নেই।' : 'এখনো কোনো নাম নেই। “ডেমো ডেটা ইমপোর্ট” চাপুন বা নিচের ফর্মে নতুন নাম যোগ করুন।') +
                     '</td></tr>';
+                $('listMore').innerHTML = '';
                 return;
             }
 
-            $('listBody').innerHTML = list.map(p =>
+            const shown = listExpanded ? list : list.slice(0, LIST_LIMIT);
+
+            $('listBody').innerHTML = shown.map(p =>
                 '<tr>' +
                     '<td><b>' + esc(p.name || 'নামহীন') + '</b></td>' +
                     '<td>' + esc(p.death || '—') + '</td>' +
@@ -216,6 +223,25 @@
                         '<button class="btn btn-danger" onclick="delPerson(\'' + p.id + '\')">🗑️</button>' +
                     '</td>' +
                 '</tr>').join('');
+
+            if (list.length > LIST_LIMIT) {
+                $('listMore').innerHTML =
+                    '<button class="btn btn-ghost" type="button" onclick="toggleList()">' +
+                        (listExpanded
+                            ? '▴ কমিয়ে দেখুন'
+                            : '▾ সব ' + toBengaliNumber(list.length) + ' জন দেখুন') +
+                    '</button>' +
+                    (listExpanded ? ''
+                        : '<span class="list-more-note">আরও ' + toBengaliNumber(list.length - shown.length) +
+                          ' জন লুকানো আছে। নাম লিখে খুঁজলেই পাবেন।</span>');
+            } else {
+                $('listMore').innerHTML = '';
+            }
+        }
+
+        function toggleList() {
+            listExpanded = !listExpanded;
+            renderTable();
         }
 
         /* ── ফর্ম ──────────────────────────────────────────────── */

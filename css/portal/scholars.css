@@ -291,6 +291,20 @@ tr:hover td { background: #fafcfb; }
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.err { background: #8b1a1a; }
 
+/* তালিকার নিচের “সব দেখুন” বাটন */
+.list-more {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px 14px;
+}
+
+.list-more-note {
+    font-size: .78rem;
+    color: #6b7d73;
+}
+
 @media (max-width: 700px) {
     .form-grid { grid-template-columns: 1fr; }
 }
