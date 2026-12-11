@@ -44,7 +44,7 @@
             <div class="card-title">
                 <span>🌳 মনীষীদের তালিকা (<span id="totalCount">০</span> জন)</span>
                 <div class="form-actions" style="margin:0;">
-                    <button class="btn btn-ghost" onclick="importDemo()">📥 ডেমো ৩০ জন ইমপোর্ট</button>
+                    <button class="btn btn-ghost" onclick="importDemo()">📥 ডেমো ডেটা ইমপোর্ট (৮৯ জন)</button>
                     <button class="btn btn-ghost" onclick="exportJson()">⬇️ ব্যাকআপ (JSON)</button>
                     <button class="btn btn-ghost" onclick="loadList()">🔄 রিফ্রেশ</button>
                     <a class="btn" href="../scholars/index.html" target="_blank" rel="noopener">👁️ পাবলিক পেজ</a>
@@ -323,7 +323,7 @@
 
         /* ── ডেমো ইমপোর্ট ও ব্যাকআপ ─────────────────────────── */
         async function importDemo() {
-            if (!confirm('ডেমোর ৩০ জন যোগ করা হবে। আগে থেকে থাকা একই নামের নথি বদলাবে না। চালিয়ে যাবেন?')) return;
+            if (!confirm('ডেমোর সব নাম (৮৯ জন) যোগ করা হবে। আগে থেকে থাকা একই আইডির নথি বদলাবে না। চালিয়ে যাবেন?')) return;
             try {
                 const res = await fetch('../scholars/demo-data.json', { cache: 'no-cache' });
                 const json = await res.json();
