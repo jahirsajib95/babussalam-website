@@ -163,13 +163,23 @@
         function studentsOf(id) { return people.filter(p => teachersOf(p).includes(id)); }
 
         /* ── তালিকা ───────────────────────────────────────────── */
-        async function loadList() {
+        async function loadList(attempt) {
+            attempt = attempt || 1;
             try {
                 const snap = await db.collection('scholars').get();
                 people = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
                 $('totalCount').textContent = toBengaliNumber(people.length);
                 renderTable();
             } catch (e) {
+                // প্রথম খোলার সময় লগইনের তথ্য তৈরি হতে দেরি হয়; তখন অনুমতি
+                // সংক্রান্ত ভুল আসতে পারে। তখনই এক-দুইবার আবার চেষ্টা করি।
+                const temp = /permission|offline|unavailable|network/i.test(
+                    ((e && e.code) || '') + ' ' + ((e && e.message) || ''));
+                if (temp && attempt < 3) {
+                    $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">সংযোগ তৈরি হচ্ছে…</td></tr>';
+                    setTimeout(() => loadList(attempt + 1), 1200);
+                    return;
+                }
                 $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' + errText(e) + '</td></tr>';
             }
         }
@@ -184,7 +194,7 @@
 
             if (!list.length) {
                 $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' +
-                    (people.length ? 'এই খোঁজে কেউ নেই।' : 'এখনো কোনো নাম নেই। “ডেমো ৩০ জন ইমপোর্ট” চাপুন বা নিচের ফর্মে নতুন নাম যোগ করুন।') +
+                    (people.length ? 'এই খোঁজে কেউ নেই।' : 'এখনো কোনো নাম নেই। “ডেমো ডেটা ইমপোর্ট” চাপুন বা নিচের ফর্মে নতুন নাম যোগ করুন।') +
                     '</td></tr>';
                 return;
             }
