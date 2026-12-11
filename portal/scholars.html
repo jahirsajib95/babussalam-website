@@ -110,13 +110,17 @@
                     <div class="form-group full">
                         <label>উস্তাদগণ</label>
                         <div class="teacher-picker">
-                            <input type="text" id="teacherInput" list="teacherOptions"
-                                   placeholder="নাম লিখে বাছুন, তারপর “যোগ করুন” চাপুন" autocomplete="off">
-                            <datalist id="teacherOptions"></datalist>
+                            <div class="ac-wrap">
+                                <input type="text" id="teacherInput" autocomplete="off"
+                                       role="combobox" aria-autocomplete="list"
+                                       aria-expanded="false" aria-controls="teacherList"
+                                       placeholder="নাম লিখুন — নিচে সাজেশন আসবে">
+                                <div class="ac-list" id="teacherList" role="listbox" hidden></div>
+                            </div>
                             <button class="btn btn-ghost" type="button" onclick="addTeacher()">+ যোগ করুন</button>
                         </div>
                         <div class="chips" id="teacherChips"></div>
-                        <span class="hint">যিনি শিখিয়েছেন তাঁকে যোগ করুন। ছাত্রের তালিকা স্বয়ংক্রিয়ভাবে তৈরি হবে।</span>
+                        <span class="hint">নামের কিছু অংশ লিখলেই সাজেশন আসবে। সাজেশনে ক্লিক করলে উস্তাদ সাথে সাথে যোগ হয়ে যাবে। তালিকা থেকে তীর চিহ্ন দিয়েও বাছতে পারেন।</span>
                     </div>
                     <div class="form-group full">
                         <label>সূত্র (প্রতি লাইনে একটি)</label>
@@ -241,36 +245,139 @@
             $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
-        function fillOptions() {
-            const used = new Set(teacherIds);
-            $('teacherOptions').innerHTML = people
-                .filter(p => p.id !== editingId && !used.has(p.id))
-                .map(p => '<option value="' + esc(p.name || '') + '"></option>')
-                .join('');
-        }
-
         function renderChips() {
             $('teacherChips').innerHTML = teacherIds.map(id => {
                 const p = byId(id);
                 return '<span class="chip">' + esc(p ? p.name : id) +
                     ' <button type="button" onclick="removeTeacher(\'' + id + '\')" title="সরান">✕</button></span>';
             }).join('');
-            fillOptions();
         }
 
+        /* ── উস্তাদের সাজেশন তালিকা (ড্রপডাউন) ─────────────────── */
+        let sugList = [];
+        let sugIndex = -1;
+
+        // য/ড়/ঢ় এর পরে নুক্‌তা থাকলে সেটা আলাদা অক্ষর (য় / ড় / ঢ়) হিসেবেও
+        // লেখা হয়। খোঁজার আগে দুই রূপকে এক করে নিই।
+        function norm(s) {
+            return String(s || '')
+                .normalize('NFC')
+                .replace(/\u09AF\u09BC/g, '\u09DF')
+                .replace(/\u09A1\u09BC/g, '\u09DC')
+                .replace(/\u09A2\u09BC/g, '\u09DD')
+                .toLowerCase();
+        }
+
+        function candidates() {
+            const q = norm($('teacherInput').value).trim();
+            const used = new Set(teacherIds);
+            let list = people.filter(p => p.id !== editingId && !used.has(p.id));
+            if (q) {
+                list = list.filter(p =>
+                    norm(p.name).includes(q) || norm(p.place).includes(q));
+            }
+            // নামে মিললে আগে দেখাই; শুধু স্থানে মিললে পরে।
+            const byName = p => (q && norm(p.name).includes(q) ? 1 : 0);
+            list.sort((a, b) => (byName(b) - byName(a)) ||
+                String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
+            return list.slice(0, 8);
+        }
+
+        function renderSuggestions() {
+            const box = $('teacherList');
+            sugList = candidates();
+            sugIndex = -1;
+
+            if (!sugList.length) {
+                box.innerHTML = '<div class="ac-empty">এই নামে কেউ নেই। আগে সেই ব্যক্তিকে যোগ করুন।</div>';
+            } else {
+                box.innerHTML = sugList.map((p, i) => {
+                    const sub = [p.death, p.place].filter(Boolean).join(' · ');
+                    return '<div class="ac-item" role="option" data-i="' + i + '" data-id="' + esc(p.id) + '">' +
+                        '<b>' + esc(p.name || '') + '</b>' +
+                        (sub ? '<span class="ac-sub">' + esc(sub) + '</span>' : '') +
+                    '</div>';
+                }).join('');
+            }
+            box.hidden = false;
+            $('teacherInput').setAttribute('aria-expanded', 'true');
+        }
+
+        function hideSuggestions() {
+            $('teacherList').hidden = true;
+            $('teacherInput').setAttribute('aria-expanded', 'false');
+            sugIndex = -1;
+        }
+
+        function highlightSuggestion() {
+            [...$('teacherList').querySelectorAll('.ac-item')].forEach((el, i) => {
+                el.classList.toggle('active', i === sugIndex);
+            });
+            const cur = $('teacherList').querySelector('.ac-item.active');
+            if (cur) cur.scrollIntoView({ block: 'nearest' });
+        }
+
+        function pickTeacher(id) {
+            if (!byId(id) || teacherIds.includes(id)) return;
+            teacherIds.push(id);
+            $('teacherInput').value = '';
+            hideSuggestions();
+            renderChips();
+            $('teacherInput').focus();
+        }
+
+        function onTeacherKey(e) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                if ($('teacherList').hidden) renderSuggestions();
+                if (!sugList.length) return;
+                e.preventDefault();
+                sugIndex = e.key === 'ArrowDown'
+                    ? (sugIndex + 1) % sugList.length
+                    : (sugIndex - 1 + sugList.length) % sugList.length;
+                highlightSuggestion();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (sugIndex >= 0 && sugList[sugIndex]) pickTeacher(sugList[sugIndex].id);
+                else addTeacher();
+            } else if (e.key === 'Escape') {
+                hideSuggestions();
+            }
+        }
+
+        (function bindTeacherPicker() {
+            const input = $('teacherInput');
+            input.addEventListener('input', renderSuggestions);
+            input.addEventListener('focus', renderSuggestions);
+            input.addEventListener('keydown', onTeacherKey);
+            input.addEventListener('blur', () => setTimeout(hideSuggestions, 150));
+            $('teacherList').addEventListener('mousedown', e => {
+                e.preventDefault();
+                const item = e.target.closest('.ac-item');
+                if (item) pickTeacher(item.dataset.id);
+            });
+        })();
+
         function findByName(name) {
-            const n = String(name || '').trim().toLowerCase();
-            return people.find(p => String(p.name || '').trim().toLowerCase() === n);
+            const n = norm(name).trim();
+            return people.find(p => norm(p.name).trim() === n);
         }
 
         function addTeacher() {
-            const typed = $('teacherInput').value;
-            const p = findByName(typed);
-            if (!p) { toast('এই নামে কেউ নেই। আগে সেই ব্যক্তিকে যোগ করুন।', true); return; }
+            const typed = ($('teacherInput').value || '').trim();
+            if (!typed) { toast('উস্তাদের নাম লিখুন।', true); $('teacherInput').focus(); return; }
+
+            let p = findByName(typed);
+            if (!p) {
+                const list = candidates();
+                if (list.length === 1) p = list[0];
+            }
+            if (!p) { toast('এই নামে কেউ নেই। সাজেশন তালিকা থেকে বেছে নিন।', true); $('teacherInput').focus(); return; }
             if (p.id === editingId) { toast('নিজেকে নিজের উস্তাদ করা যাবে না।', true); return; }
             if (teacherIds.includes(p.id)) { toast('এই উস্তাদ আগেই যোগ করা আছে।', true); return; }
+
             teacherIds.push(p.id);
             $('teacherInput').value = '';
+            hideSuggestions();
             renderChips();
         }
 

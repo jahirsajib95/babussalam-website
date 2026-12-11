@@ -176,6 +176,62 @@ tr:hover td { background: #fafcfb; }
 
 .teacher-picker input { flex: 1 1 220px; }
 
+/* উস্তাদের সাজেশন ড্রপডাউন */
+.ac-wrap {
+    position: relative;
+    flex: 1 1 220px;
+    display: flex;
+}
+
+.ac-wrap input { width: 100%; }
+
+.ac-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 240px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #cfe3d7;
+    border-radius: 10px;
+    box-shadow: 0 8px 20px rgba(15, 81, 50, .14);
+    padding: 4px;
+}
+
+.ac-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    line-height: 1.35;
+}
+
+.ac-item:hover,
+.ac-item.active {
+    background: #eaf5ee;
+}
+
+.ac-item b { font-weight: 600; color: #14512f; }
+
+.ac-sub {
+    display: block;
+    font-size: .76rem;
+    color: #6b7d73;
+}
+
+.ac-empty {
+    padding: 10px;
+    font-size: .82rem;
+    color: #8a5a1a;
+    background: #fff8e6;
+    border-radius: 8px;
+}
+
+@media (max-width: 520px) {
+    .ac-list { max-height: 180px; }
+}
+
 .chips {
     display: flex;
     flex-wrap: wrap;
