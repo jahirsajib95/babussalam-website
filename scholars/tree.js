@@ -119,8 +119,11 @@
     }
 
     /* ── তালিকা ভিউ ───────────────────────────────────────────── */
-    function nodeHtml(person, seen) {
-        const kids = studentsOf(person.id).filter(k => !seen.has(String(k.id)));
+    function nodeHtml(person, seen, used) {
+        const kids = studentsOf(person.id).filter(k => {
+            const kid = String(k.id);
+            return !seen.has(kid) && !used.has(kid);
+        });
         const open = state.expanded.has(String(person.id));
         const active = state.activeId === String(person.id);
 
@@ -138,7 +141,12 @@
             '</div>' +
             (kids.length && open
                 ? '<div class="sch-children">' +
-                    kids.map(k => nodeHtml(k, new Set([...seen, String(person.id)]))).join('') +
+                    kids.filter(k => {
+                        const kid = String(k.id);
+                        if (used.has(kid)) return false;
+                        used.add(kid);
+                        return true;
+                    }).map(k => nodeHtml(k, new Set([...seen, String(person.id)]), used)).join('') +
                   '</div>'
                 : '') +
         '</div>';
@@ -153,13 +161,17 @@
 
         if (state.rootId && state.byId.has(String(state.rootId))) {
             const root = state.byId.get(String(state.rootId));
-            els.tree.innerHTML = nodeHtml(root, new Set());
+            els.tree.innerHTML = nodeHtml(root, new Set(), new Set([String(root.id)]));
             els.count.textContent = 'কেন্দ্রে: ' + (root.name || '') + ' — “সব শাখা” চাপলে পুরো তালিকা ফিরে আসবে।';
             return;
         }
 
         const list = roots();
-        els.tree.innerHTML = list.map(r => nodeHtml(r, new Set())).join('');
+        const used = new Set();
+        els.tree.innerHTML = list.map(r => {
+            used.add(String(r.id));
+            return nodeHtml(r, new Set(), used);
+        }).join('');
         els.count.textContent = list.length
             ? state.people.length + ' জন মনীষী, ' + list.length + 'টি শাখা'
             : '';
@@ -193,8 +205,11 @@
     }
 
     /* ── গ্রাফের গণনা ─────────────────────────────────────────── */
-    function buildGraphNode(person, depth, seen) {
-        const kids = studentsOf(person.id).filter(k => !seen.has(String(k.id)));
+    function buildGraphNode(person, depth, seen, used) {
+        const kids = studentsOf(person.id).filter(k => {
+            const kid = String(k.id);
+            return !seen.has(kid) && !used.has(kid);
+        });
         const node = {
             id: String(person.id),
             person: person,
@@ -207,7 +222,12 @@
         if (node.open && kids.length) {
             const next = new Set(seen);
             next.add(String(person.id));
-            node.children = kids.map(k => buildGraphNode(k, depth + 1, next));
+            kids.forEach(k => {
+                const kid = String(k.id);
+                if (used.has(kid)) return;      // অন্য শাখায় ইতিমধ্যে এসেছে
+                used.add(kid);
+                node.children.push(buildGraphNode(k, depth + 1, next, used));
+            });
         }
         return node;
     }
@@ -321,7 +341,11 @@
         }
 
         const counter = { n: 0 };
-        const tops = graphRoots().map(r => buildGraphNode(r, 0, new Set()));
+        const used = new Set();          // এক জন গ্রাফে একবারই দেখাবো
+        const tops = graphRoots().map(r => {
+            used.add(String(r.id));
+            return buildGraphNode(r, 0, new Set(), used);
+        });
         tops.forEach(t => assignY(t, counter));
 
         const out = { nodes: [], links: [] };
@@ -510,8 +534,8 @@
             (srcs.length
                 ? '<ul class="sch-srcs">' + srcs.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
                 : '<p class="sch-empty" style="margin-top:-6px;">সূত্র যোগ করা হয়নি।</p>') +
-            '<button type="button" class="sch-focus-btn" data-focus="' + esc(p.id) + '">' +
-                'এই ব্যক্তিকে কেন্দ্রে আনুন</button>';
+            '<button type="button" class="sch-focus-btn" data-silsila="' + esc(p.id) + '">' +
+                'এই লোকের সিলসিলা দেখুন</button>';
 
         els.modal.hidden = false;
         void els.modal.offsetWidth;   // আগের স্টাইল বাতিল করে ট্রানজিশন চালু করি
@@ -546,19 +570,66 @@
         } catch (e) { /* কিছু করার নেই */ }
     }
 
-    function focusPerson(id) {
-        state.rootId = String(id);
-        state.expanded = new Set([String(id)]);
-        state.activeId = String(id);
-        setUrl(id);
+    // উপরের শিকড় থেকে শুরু করে এই ব্যক্তি, তাঁর সব উস্তাদ ও সব ছাত্র একসাথে দেখাই
+    function showSilsila(id) {
+        const person = state.byId.get(String(id));
+        if (!person) return;
+
+        // সবার উপরের শিকড় খুঁজি (প্রথম উস্তাদের পথ ধরে, চক্র এড়িয়ে)
+        let top = person;
+        const seenUp = new Set();
+        for (let guard = 0; guard < 300; guard++) {
+            const next = teacherList(top).find(t => !seenUp.has(String(t.id)));
+            if (!next) break;
+            seenUp.add(String(top.id));
+            top = next;
+        }
+
+        // শিকড় → এই ব্যক্তি পর্যন্ত সবাইকে খুলি
+        const openIds = new Set();
+        let cur = person;
+        for (let guard = 0; guard < 300 && cur; guard++) {
+            openIds.add(String(cur.id));
+            cur = teacherList(cur)[0];
+        }
+
+        // এই ব্যক্তির নিচের সব ছাত্রও খুলি
+        (function walk(p, seen) {
+            studentsOf(p.id).forEach(k => {
+                const kid = String(k.id);
+                if (seen.has(kid)) return;
+                seen.add(kid);
+                openIds.add(kid);
+                walk(k, seen);
+            });
+        })(person, new Set([String(person.id)]));
+
+        state.rootId = String(top.id);
+        state.expanded = openIds;
+        state.activeId = String(person.id);
+        setUrl(person.id);
         closeModal();
-        refresh();
+        if (state.view !== 'graph') setView('graph');
+        else refresh();
+        if (els.graphCard) {
+            els.graphCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        // গ্রাফটা বড় — এই ব্যক্তিকে মাঝখানে এনে দেখাই
+        const centerOn = () => {
+            const at = pos.get(String(person.id));
+            if (!els.graph || !at) return;
+            els.graph.scrollLeft = Math.max(0, at.x - els.graph.clientWidth / 2);
+            els.graph.scrollTop = Math.max(0, at.y - els.graph.clientHeight / 2);
+        };
+        setTimeout(centerOn, DUR + 120);
     }
 
+    // “সব সিলসিলা”: শিকড় থেকে নিচ পর্যন্ত সব শাখা খুলে দিই
     function resetTree() {
         state.rootId = null;
         state.activeId = null;
-        state.expanded = new Set(roots().map(r => String(r.id)));
+        state.expanded = new Set(state.people.map(p => String(p.id)));
         clearUrl();
         refresh();
     }
@@ -618,8 +689,8 @@
                     openModal(open.getAttribute('data-open'));
                     return;
                 }
-                const focus = e.target.closest('[data-focus]');
-                if (focus) focusPerson(focus.getAttribute('data-focus'));
+                const silsila = e.target.closest('[data-silsila]');
+                if (silsila) showSilsila(silsila.getAttribute('data-silsila'));
             });
         }
 
