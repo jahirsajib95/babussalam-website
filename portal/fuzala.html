@@ -47,9 +47,10 @@
                 <div class="form-actions" style="margin:0;">
                     <button class="btn btn-ghost" onclick="loadList()">🔄 রিফ্রেশ</button>
                     <p class="hint" style="font-size:.82rem;opacity:.8;margin-top:6px">
-                        এখানে বদলালে পাবলিক পেজে সাথে সাথে দেখা যায় না — পেজগুলো সাইটের নিজের ফাইল থেকে পড়ে।
-                        দেখাতে <code>python scripts/fuzala_export.py --key .tmp/service-account.json</code> চালিয়ে ফাইলগুলো কমিট ও পুশ করুন।
+                        এখানে যোগ বা সম্পাদনা করলে সঙ্গে সঙ্গে পাবলিক পেজেও দেখা যাবে।
+                        শুধু পাবলিক পেজটি একবার রিফ্রেশ করুন।
                     </p>
+                    <button class="btn btn-ghost" onclick="publishPublic(true)">🌐 পাবলিক পেজে প্রকাশ করুন</button>
                     <a class="btn" id="publicLink" href="../fuzala/index.html" target="_blank" rel="noopener">👁️ পাবলিক পেজ</a>
                 </div>
             </div>
@@ -63,6 +64,7 @@
                 </div>
                 <p class="hint" style="margin:10px 0 0;">
                     এই প্যানেলে যা বদলাবেন, পাবলিক পেজে সাথে সাথে দেখা যাবে। ডান পাশের পাবলিক পেজ লিংকে ক্লিক করে মিলিয়ে নিতে পারেন।
+                    কোনো তালিকা ফাঁকা দেখালে একবার “🌐 পাবলিক পেজে প্রকাশ করুন” চাপুন।
                 </p>
             </div>
         </div>
@@ -436,6 +438,46 @@
             renderTable();
         }
 
+        /* ── পাবলিক পেজের জন্য তালিকা প্রকাশ ──────────────────── */
+        /* পাবলিক পেজ প্রতি ভিজিটে ফায়ারবেস থেকে হাজারো ডকুমেন্ট পড়লে
+           দৈনিক পড়ার কোটা শেষ হয়ে যায়। তাই পুরো তালিকা এক ডকুমেন্টে
+           (fuzala_public/<তালিকা>) লেখা হয় — পাবলিক পেজ শুধু ওই এক
+           ডকুমেন্ট পড়ে। এখানে কিছু বদলালেই সেটি নিজে থেকে নতুন করে
+           লেখা হয়, তাই আর scripts/fuzala_export.py চালাতে হয় না। */
+        const SNAP_COLL = 'fuzala_public';
+        const PUB_FIELDS = ['name', 'father', 'phone', 'session', 'grade',
+                            'district', 'thana', 'union', 'village'];
+        const SNAP_MAX = 900000;   // ফায়ারবেসে এক ডকুমেন্টের সীমা ১ MiB
+
+        async function publishPublic(manual) {
+            const list = rows.filter(r => r && r.name).map(r => {
+                const o = {};
+                PUB_FIELDS.forEach(k => { o[k] = r[k] || ''; });
+                return o;
+            });
+            const json = JSON.stringify(list);
+
+            if (json.length > SNAP_MAX) {
+                toast('তালিকাটি খুব বড় হয়ে গেছে — পাবলিক পেজে প্রকাশ করা গেল না।', true);
+                return false;
+            }
+
+            try {
+                await restWrite('PATCH', SNAP_COLL + '/' + coll, {
+                    fields: restFields({
+                        json: json,
+                        count: list.length,
+                        updatedAt: new Date().toISOString()
+                    })
+                });
+                if (manual) toast('পাবলিক পেজে প্রকাশ হয়েছে ✓ (' + toBengaliNumber(list.length) + ' জন)');
+                return true;
+            } catch (e) {
+                toast('পাবলিক পেজে প্রকাশ করা গেল না — ' + errText(e), true);
+                return false;
+            }
+        }
+
         /* ── ফর্ম ─────────────────────────────────────────────── */
         function resetForm() {
             editingId = null;
@@ -527,6 +569,7 @@
                 }
                 resetForm();
                 await loadList();
+                await publishPublic();
             } catch (e) {
                 toast(errText(e), true);
             } finally {
@@ -544,6 +587,7 @@
                 if (editingId === id) resetForm();
                 toast('মুছে ফেলা হয়েছে।');
                 await loadList();
+                await publishPublic();
             } catch (e) {
                 toast(errText(e), true);
             }

@@ -65,15 +65,49 @@
     /* ---------------- ডেটা ---------------- */
 
     /* ---------------- ডেটা ফাইল ---------------- */
-    // পাবলিক পেজ Firestore থেকে পড়ে না, সাইটের নিজের JSON ফাইল পড়ে।
-    // কারণ: পুরো তালিকা (হাজারো ডকুমেন্ট) প্রতি ভিজিটে পড়লে ফায়ারবেসের
-    // দৈনিক পড়ার কোটা শেষ হয়ে যায়, তখন পেজে কিছুই আসে না।
-    // ডেটা বদলালে scripts/fuzala_export.py চালিয়ে ফাইল নতুন করতে হবে।
+    // পুরো তালিকা প্রতি ভিজিটে ফায়ারবেস থেকে এক এক করে পড়লে দৈনিক পড়ার
+    // কোটা শেষ হয়ে যায়। তাই অ্যাডমিন প্যানেল পুরো তালিকাটি এক ডকুমেন্টে
+    // (fuzala_public/<তালিকা>) লিখে রাখে — এখানে শুধু সেই এক ডকুমেন্ট পড়া
+    // হয় (একটি পড়া)। অ্যাডমিন প্যানেলে কিছু বদলালেই ওই ডকুমেন্ট নতুন
+    // করে লেখা হয়, তাই পরিবর্তন সঙ্গে সঙ্গে দেখা যায়।
+    // ডকুমেন্ট না পাওয়া গেলে সাইটের নিজের data/<তালিকা>.json পড়া হয়।
 
-    function loadData() {
+    var FS_PROJECT = 'babussalam-accounts';
+    var FS_KEY = 'AIzaSyBU3qlE4NbLWaTdCdF9jmIRzxPnn3rWCI8';
+    var SNAP_URL = 'https://firestore.googleapis.com/v1/projects/' + FS_PROJECT +
+        '/databases/(default)/documents/fuzala_public/' + COLL +
+        '?key=' + encodeURIComponent(FS_KEY);
+
+    function withTimeout(p, ms) {
+        return Promise.race([p, new Promise(function (_, reject) {
+            setTimeout(function () { reject(new Error('timeout')); }, ms);
+        })]);
+    }
+
+    function loadStatic() {
         return fetch('data/' + COLL + '.json', { cache: 'no-store' }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
+        });
+    }
+
+    function loadSnapshot() {
+        return fetch(SNAP_URL, { cache: 'no-store' }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        }).then(function (j) {
+            var s = j && j.fields && j.fields.json && j.fields.json.stringValue;
+            if (!s) throw new Error('no snapshot');
+            var list = JSON.parse(s);
+            if (!Array.isArray(list) || !list.length) throw new Error('empty snapshot');
+            return list;
+        });
+    }
+
+    function loadData() {
+        return withTimeout(loadSnapshot(), 7000).catch(function (e) {
+            console.warn('পাবলিক তালিকা ডকুমেন্ট পাওয়া গেল না, ফাইল থেকে পড়া হচ্ছে।', e);
+            return loadStatic();
         });
     }
 
@@ -81,6 +115,7 @@
 
     function load() {
         loadData().then(function (list) {
+            if (!Array.isArray(list)) throw new Error('bad data');
             state.all = list.map(function (v) {
                 return {
                     name: v.name || '',
