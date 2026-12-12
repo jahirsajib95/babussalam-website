@@ -553,6 +553,70 @@
         /* ── সংশোধনের আবেদন ──────────────────────────────── */
         let reqRows = [];
 
+        const FIELD_LABELS = {
+            name: 'নাম', father: 'পিতা', phone: 'ফোন', session: 'শিক্ষাবর্ষ',
+            grade: 'দাওরা / ইফতা', district: 'জেলা', thana: 'থানা',
+            union: 'ইউনিয়ন', village: 'গ্রাম', other: 'অন্য কিছু'
+        };
+
+        function nrmText(s) {
+            return normDigits(String(s || '')).replace(/\s+/g, '').toLowerCase();
+        }
+
+        // আবেদনকারীর দেওয়া তথ্য দিয়ে সম্পাদনা ফর্ম নিজে ভরে দিই
+        async function takeRequest(id) {
+            const r = reqRows.find(x => x.id === id);
+            if (!r) return;
+
+            // অন্য তালিকার আবেদন হলে আগে সেই তালিকায় যাই
+            if (r.coll && r.coll !== coll && COLLS[r.coll]) {
+                coll = r.coll;
+                [...document.querySelectorAll('.fz-tab')]
+                    .forEach(x => x.classList.toggle('is-on', x.dataset.coll === coll));
+                $('listTitle').textContent = COLLS[coll].label;
+                $('publicLink').href = COLLS[coll].page;
+                $('listSearch').value = '';
+                $('totalCount').textContent = '০';
+                resetForm();
+                await loadList();
+            }
+
+            let target = null;
+            if (r.recName) {
+                const same = rows.filter(x => nrmText(x.name) === nrmText(r.recName));
+                const ph = normDigits(String(r.recPhone || ''));
+                target = same.find(x => ph && normDigits(String(x.phone || '')).includes(ph)) || same[0] || null;
+            }
+            if (!target && r.recPhone) {
+                const ph = normDigits(String(r.recPhone));
+                target = rows.find(x => normDigits(String(x.phone || '')).includes(ph)) || null;
+            }
+
+            if (!target) {
+                toast('তালিকায় “' + (r.recName || '') + '” পাওয়া যায়নি। হয়তো এটি ইতিমধ্যে মুছে ফেলা হয়েছে।', true);
+                return;
+            }
+
+            editEntry(target.id);
+
+            const inputId = FIELDS[r.field];
+            if (inputId) {
+                $(inputId).value = r.newValue || '';
+                $(inputId).focus();
+            }
+
+            const note = r.message
+                ? 'আবেদন অনুযায়ী: ' + r.message
+                : 'আবেদন অনুযায়ী ' + (FIELD_LABELS[r.field] || 'তথ্য') + ' ঠিক করা হলো';
+            $('fNote').value = note.slice(0, 200);
+            $('noteHint').textContent = 'আবেদনকারী: ' + (r.senderName || '—') +
+                ' (' + (r.senderPhone || '—') + ')' +
+                (inputId ? ' · ' + (FIELD_LABELS[r.field] || '') + ' ঘরে নতুন তথ্য বসানো হয়েছে' : '');
+
+            toast('আবেদনের তথ্য দিয়ে ফর্ম ভরা হয়েছে — মিলিয়ে দেখে সংরক্ষণ করুন।');
+            $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         async function loadRequests() {
             $('reqList').textContent = 'লোড হচ্ছে…';
             try {
@@ -579,7 +643,10 @@
                         '<b>' + esc(r.recName || 'নামহীন') + '</b>' +
                         '<span class="req-tag">' + esc((COLLS[r.coll] || {}).label || r.coll || '') + '</span>' +
                     '</div>' +
-                    '<div class="req-msg">' + esc(r.message || '') + '</div>' +
+                    (r.field ? '<div class="req-msg"><b>' + esc(FIELD_LABELS[r.field] || r.field) +
+                        ':</b> ' + esc(r.newValue || '—') +
+                        (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
+                        '</div>' : '<div class="req-msg">' + esc(r.message || '') + '</div>') +
                     '<div class="req-meta">' +
                         (r.recPhone ? 'তালিকার ফোন: ' + esc(r.recPhone) + ' · ' : '') +
                         (r.recAddress ? esc(r.recAddress) + ' · ' : '') +
@@ -588,6 +655,8 @@
                         (when ? ' · ' + when : '') +
                     '</div>' +
                     '<div class="req-actions">' +
+                        (done ? '' :
+                            '<button class="btn" onclick="takeRequest(\'' + r.id + '\')">✏️ সম্পাদনায় নিন</button>') +
                         (done ? '<span class="req-tag">✔ সম্পন্ন</span>'
                               : '<button class="btn" onclick="markRequest(\'' + r.id + '\', \'done\')">✔ সম্পন্ন</button>') +
                         '<button class="btn btn-danger" onclick="delRequest(\'' + r.id + '\')">🗑️ মুছুন</button>' +

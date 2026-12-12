@@ -313,6 +313,7 @@ div.fzr-overlay.is-on { display: flex; align-items: flex-start; justify-content:
 .fzr-box label { display: block; margin: 10px 0 4px; font-size: .85rem; color: #14342a; }
 
 .fzr-box textarea,
+.fzr-box select,
 .fzr-box input[type="text"],
 .fzr-box input[type="tel"] {
     width: 100%;
@@ -328,6 +329,7 @@ div.fzr-overlay.is-on { display: flex; align-items: flex-start; justify-content:
 }
 
 .fzr-box textarea:focus,
+.fzr-box select:focus,
 .fzr-box input:focus { outline: 2px solid #c9933b; }
 
 .fzr-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

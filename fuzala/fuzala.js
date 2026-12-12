@@ -295,8 +295,24 @@
                 '<h3 id="fzrTitle">✏️ তথ্য সংশোধনের আবেদন</h3>' +
                 '<p class="fzr-sub">তালিকার তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।</p>' +
                 '<div class="fzr-rec" id="fzrRec"></div>' +
-                '<label for="fzrMsg">কী সংশোধন করতে হবে? *</label>' +
-                '<textarea id="fzrMsg" rows="3" maxlength="500" placeholder="যেমন: আমার ফোন নম্বর ভুল আছে — সঠিক নম্বর ০১৭xxxxxxxx"></textarea>' +
+                '<label for="fzrField">কোন তথ্যটি ভুল? *</label>' +
+                '<select id="fzrField">' +
+                    '<option value="">— বেছে নিন —</option>' +
+                    '<option value="name">নাম</option>' +
+                    '<option value="father">পিতা</option>' +
+                    '<option value="phone">ফোন</option>' +
+                    '<option value="session">শিক্ষাবর্ষ</option>' +
+                    '<option value="grade">দাওরা / ইফতা</option>' +
+                    '<option value="district">জেলা</option>' +
+                    '<option value="thana">থানা</option>' +
+                    '<option value="union">ইউনিয়ন</option>' +
+                    '<option value="village">গ্রাম</option>' +
+                    '<option value="other">অন্য কিছু</option>' +
+                '</select>' +
+                '<label for="fzrNew">সঠিক তথ্য *</label>' +
+                '<input type="text" id="fzrNew" maxlength="120" placeholder="যেমন: 01812345678">' +
+                '<label for="fzrMsg">সম্পর্কে বিস্তারিত (ঐচ্ছিক)</label>' +
+                '<textarea id="fzrMsg" rows="2" maxlength="500" placeholder="যেমন: এই নম্বরটি এখন আর চালু নেই"></textarea>' +
                 '<div class="fzr-row">' +
                     '<div><label for="fzrName">আপনার নাম</label>' +
                         '<input type="text" id="fzrName" maxlength="60" placeholder="নাম (ঐচ্ছিক)"></div>' +
@@ -337,6 +353,8 @@
             (r.phone ? '<span>ফোন: ' + esc(fmtPhone(r.phone)) + '</span>' : '') +
             (addressOf(r) ? '<span>' + esc(addressOf(r)) + '</span>' : '');
 
+        document.getElementById('fzrField').value = '';
+        document.getElementById('fzrNew').value = '';
         document.getElementById('fzrMsg').value = '';
         document.getElementById('fzrName').value = '';
         document.getElementById('fzrPhone').value = '';
@@ -361,6 +379,8 @@
     function sendRequest() {
         if (!reportRec) return;
 
+        var field = document.getElementById('fzrField').value;
+        var newValue = (document.getElementById('fzrNew').value || '').trim();
         var msg = (document.getElementById('fzrMsg').value || '').trim();
         var name = (document.getElementById('fzrName').value || '').trim();
         var phone = digitsOf(document.getElementById('fzrPhone').value).replace(/\D/g, '');
@@ -368,7 +388,16 @@
 
         if (document.getElementById('fzrTrap').value) return; // বট
 
-        if (msg.length < 5) { setStatus('কী সংশোধন করতে হবে তা লিখুন (কমপক্ষে ৫ অক্ষর)।', true); return; }
+        if (!field) { setStatus('কোন তথ্যটি ভুল, তা বেছে নিন।', true); return; }
+        if (!newValue) { setStatus('সঠিক তথ্যটি লিখুন।', true); return; }
+        if (field === 'phone' && !/^(01[3-9]\d{8})(,\s*01[3-9]\d{8})*$/.test(newValue)) {
+            setStatus('সঠিক মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
+            return;
+        }
+        if (field === 'other' && newValue.length < 5) {
+            setStatus('কী সংশোধন করতে হবে তা লিখুন (কমপক্ষে ৫ অক্ষর)।', true);
+            return;
+        }
         if (!/^01[3-9]\d{8}$/.test(phone)) {
             setStatus('আপনার ১১ ডিজিটের মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
             return;
@@ -394,6 +423,8 @@
             recName: reportRec.name || '',
             recPhone: reportRec.phone || '',
             recAddress: addressOf(reportRec),
+            field: field,
+            newValue: newValue,
             message: msg,
             senderName: name,
             senderPhone: phone,
@@ -402,6 +433,8 @@
         }).then(function () {
             try { localStorage.setItem('fzrLast', String(Date.now())); } catch (e) {}
             document.getElementById('fzrRec').innerHTML = '';
+            document.getElementById('fzrField').value = '';
+            document.getElementById('fzrNew').value = '';
             document.getElementById('fzrMsg').value = '';
             document.getElementById('fzrName').value = '';
             document.getElementById('fzrPhone').value = '';

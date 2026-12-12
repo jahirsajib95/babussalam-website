@@ -112,13 +112,17 @@ service cloud.firestore {
     // কর্মকর্তারা (portal/fuzala.html)।
     match /fuzala_corrections/{id} {
       allow create: if request.resource.data.keys().hasOnly([
-             'coll', 'recName', 'recPhone', 'recAddress', 'message',
-             'senderName', 'senderPhone', 'status', 'submittedAt'])
+             'coll', 'recName', 'recPhone', 'recAddress', 'field', 'newValue',
+             'message', 'senderName', 'senderPhone', 'status', 'submittedAt'])
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedAt == request.time
         && request.resource.data.coll in ['fuzala', 'sathi', 'kholafa', 'madrasa', 'kafela']
+        && request.resource.data.field in ['name', 'father', 'phone', 'session', 'grade',
+             'district', 'thana', 'union', 'village', 'other']
+        && request.resource.data.newValue is string
+        && request.resource.data.newValue.size() >= 1
+        && request.resource.data.newValue.size() <= 120
         && request.resource.data.message is string
-        && request.resource.data.message.size() >= 5
         && request.resource.data.message.size() <= 600
         && request.resource.data.senderPhone is string
         && request.resource.data.senderPhone.matches('01[3-9][0-9]{8}');
