@@ -252,6 +252,113 @@ table.fz-table tbody tr:last-child td { border-bottom: none; }
     @page { margin: 12mm 10mm; }
 }
 
+/* ── সংশোধনের আবেদন ── */
+.fz-report {
+    padding: 5px 10px;
+    border: 1px solid #d7e0da;
+    border-radius: 999px;
+    background: #fff;
+    color: #0F5132;
+    font-family: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.fz-report:hover { background: #eef6f1; border-color: #0F5132; }
+table.fz-table td.fz-fix { text-align: center; }
+
+div.fzr-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(0, 0, 0, .6);
+    padding: 16px;
+    overflow-y: auto;
+}
+
+div.fzr-overlay.is-on { display: flex; align-items: flex-start; justify-content: center; }
+
+.fzr-box {
+    width: 100%;
+    max-width: 460px;
+    margin: 40px 0;
+    padding: 20px;
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, .3);
+    font-family: inherit;
+    color: #222;
+}
+
+.fzr-box h3 { margin: 0 0 6px; font-size: 1.1rem; color: #0F5132; }
+.fzr-sub { margin: 0 0 12px; font-size: .86rem; color: #555; line-height: 1.6; }
+
+.fzr-rec {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f4f8f5;
+    font-size: .86rem;
+    color: #444;
+    line-height: 1.6;
+}
+
+.fzr-rec b { color: #14342a; font-size: .95rem; }
+
+.fzr-box label { display: block; margin: 10px 0 4px; font-size: .85rem; color: #14342a; }
+
+.fzr-box textarea,
+.fzr-box input[type="text"],
+.fzr-box input[type="tel"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid #d7e0da;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: .92rem;
+    color: #222;
+    background: #fff;
+    resize: vertical;
+}
+
+.fzr-box textarea:focus,
+.fzr-box input:focus { outline: 2px solid #c9933b; }
+
+.fzr-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .fzr-row { grid-template-columns: 1fr; } }
+
+.fzr-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.fzr-status { margin: 12px 0 0; font-size: .88rem; line-height: 1.6; }
+.fzr-status.is-err { color: #b02a37; }
+.fzr-status.is-ok { color: #0F5132; font-weight: 700; }
+
+.fzr-actions { display: flex; gap: 10px; margin-top: 16px; }
+
+.fzr-btn {
+    flex: 1;
+    padding: 11px 14px;
+    border: none;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: .92rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fzr-cancel { background: #e9ecef; color: #333; }
+.fzr-save { background: #0F5132; color: #fff; }
+.fzr-save:hover:not(:disabled) { background: #146c43; }
+.fzr-save:disabled { opacity: .65; cursor: default; }
+
+body.fzr-lock { overflow: hidden; }
+
 /* মোবাইলে টেবিলের বদলে কার্ড — পাশে স্ক্রল করতে হয় না */
 @media (max-width: 700px) {
     table.fz-table, table.fz-table tbody, table.fz-table tr, table.fz-table td {
@@ -286,6 +393,9 @@ table.fz-table tbody tr:last-child td { border-bottom: none; }
 
     table.fz-table td[data-label="নাম"] { display: block; }
     table.fz-table td[data-label="নাম"]::before { display: none; }
+
+    table.fz-table td[data-label="সংশোধন"] { margin-top: 6px; }
+    table.fz-table td.fz-fix { text-align: left; }
 }
 
 @media (max-width: 560px) {

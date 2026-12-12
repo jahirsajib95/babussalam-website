@@ -106,6 +106,25 @@ service cloud.firestore {
     match /madrasa/{id} { allow read: if true; allow write: if isAdmin(); }
     match /kafela/{id}  { allow read: if true; allow write: if isAdmin(); }
 
+    // ── ফুজালা তথ্য সংশোধনের আবেদন ─────────────────────────────────
+    // ফুজালা বা তাঁর আত্মীয় পাবলিক পেজ থেকে আবেদন পাঠাতে পারে — শুধু
+    // নতুন 'pending' আবেদন, নির্দিষ্ট ফিল্ড দিয়ে। পড়া/নিষ্পত্তি শুধু
+    // কর্মকর্তারা (portal/fuzala.html)।
+    match /fuzala_corrections/{id} {
+      allow create: if request.resource.data.keys().hasOnly([
+             'coll', 'recName', 'recPhone', 'recAddress', 'message',
+             'senderName', 'senderPhone', 'status', 'submittedAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedAt == request.time
+        && request.resource.data.coll in ['fuzala', 'sathi', 'kholafa', 'madrasa', 'kafela']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 5
+        && request.resource.data.message.size() <= 600
+        && request.resource.data.senderPhone is string
+        && request.resource.data.senderPhone.matches('01[3-9][0-9]{8}');
+      allow read, update, delete: if isAdmin();
+    }
+
     // ── হোমপেজের ভিজিটর কাউন্টার ───────────────────────────────
     // নথি: total (সর্বমোট) এবং daily_YYYY-MM-DD (দিনের হিসাব)
     // নিয়ম: যে কেউ পড়তে পারবে, কিন্তু কেউ এক ধাপে (+১) বেশি বাড়াতে পারবে না

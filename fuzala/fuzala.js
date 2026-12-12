@@ -190,7 +190,7 @@
             return;
         }
 
-        els.body.innerHTML = pageRows.map(function (r) {
+        els.body.innerHTML = pageRows.map(function (r, idxOf) {
             return '<tr>' +
                 '<td data-label="নাম"><div class="fz-name">' + esc(r.name) + '</div>' +
                     (r.father ? '<div class="fz-num">পিতা: ' + esc(r.father) + '</div>' : '') + '</td>' +
@@ -200,6 +200,9 @@
                 '<td data-label="শিক্ষাবর্ষ">' + (r.session ? esc(r.session) : '<span class="fz-empty">—</span>') + '</td>' +
                 '<td data-label="দাওরা/ইফতা">' + (r.grade ? esc(r.grade) : '<span class="fz-empty">—</span>') + '</td>' +
                 '<td class="fz-addr" data-label="ঠিকানা">' + (addressOf(r) ? esc(addressOf(r)) : '<span class="fz-empty">—</span>') + '</td>' +
+                '<td class="fz-fix" data-label="সংশোধন">' +
+                    '<button type="button" class="fz-report" data-idx="' + (start + idxOf) + '">✏️ সংশোধন</button>' +
+                '</td>' +
                 '</tr>';
         }).join('');
 
@@ -272,6 +275,149 @@
         window.print();
     }
 
+    /* ---------------- সংশোধনের আবেদন ---------------- */
+    // যে কেউ (ফুজালা বা তাঁদের আত্মীয়) ভুল তথ্য দেখলে আবেদন পাঠাতে পারে।
+    // আবেদন Firestore-এর fuzala_corrections কালেকশনে জমা হয়; পড়া ও
+    // নিষ্পত্তি শুধু অ্যাডমিন প্যানেল (portal/fuzala.html) থেকে হয়।
+
+    var reportRec = null;
+
+    function modal() { return document.getElementById('fzrOverlay'); }
+
+    function ensureModal() {
+        if (modal()) return;
+
+        var d = document.createElement('div');
+        d.id = 'fzrOverlay';
+        d.className = 'fzr-overlay';
+        d.innerHTML =
+            '<div class="fzr-box" role="dialog" aria-modal="true" aria-labelledby="fzrTitle">' +
+                '<h3 id="fzrTitle">✏️ তথ্য সংশোধনের আবেদন</h3>' +
+                '<p class="fzr-sub">তালিকার তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।</p>' +
+                '<div class="fzr-rec" id="fzrRec"></div>' +
+                '<label for="fzrMsg">কী সংশোধন করতে হবে? *</label>' +
+                '<textarea id="fzrMsg" rows="3" maxlength="500" placeholder="যেমন: আমার ফোন নম্বর ভুল আছে — সঠিক নম্বর ০১৭xxxxxxxx"></textarea>' +
+                '<div class="fzr-row">' +
+                    '<div><label for="fzrName">আপনার নাম</label>' +
+                        '<input type="text" id="fzrName" maxlength="60" placeholder="নাম (ঐচ্ছিক)"></div>' +
+                    '<div><label for="fzrPhone">আপনার ফোন *</label>' +
+                        '<input type="tel" id="fzrPhone" inputmode="numeric" maxlength="15" placeholder="01712345678"></div>' +
+                '</div>' +
+                '<input type="text" id="fzrTrap" class="fzr-trap" tabindex="-1" autocomplete="off" aria-hidden="true">' +
+                '<p class="fzr-status" id="fzrStatus" style="display:none"></p>' +
+                '<div class="fzr-actions">' +
+                    '<button type="button" class="fzr-btn fzr-cancel" id="fzrClose">বাতিল</button>' +
+                    '<button type="button" class="fzr-btn fzr-save" id="fzrSave">আবেদন পাঠান</button>' +
+                '</div>' +
+            '</div>';
+        document.body.appendChild(d);
+
+        d.addEventListener('click', function (e) { if (e.target === d) closeModal(); });
+        document.getElementById('fzrClose').addEventListener('click', closeModal);
+        document.getElementById('fzrSave').addEventListener('click', sendRequest);
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && modal()) closeModal();
+        });
+    }
+
+    function setStatus(text, isErr) {
+        var s = document.getElementById('fzrStatus');
+        s.style.display = '';
+        s.className = 'fzr-status' + (isErr ? ' is-err' : ' is-ok');
+        s.textContent = text;
+    }
+
+    function openReport(r) {
+        ensureModal();
+        reportRec = r;
+
+        document.getElementById('fzrRec').innerHTML =
+            '<b>' + esc(r.name) + '</b>' +
+            (r.father ? '<span>পিতা: ' + esc(r.father) + '</span>' : '') +
+            (r.phone ? '<span>ফোন: ' + esc(fmtPhone(r.phone)) + '</span>' : '') +
+            (addressOf(r) ? '<span>' + esc(addressOf(r)) + '</span>' : '');
+
+        document.getElementById('fzrMsg').value = '';
+        document.getElementById('fzrName').value = '';
+        document.getElementById('fzrPhone').value = '';
+        document.getElementById('fzrTrap').value = '';
+        var s = document.getElementById('fzrStatus');
+        s.style.display = 'none';
+        var save = document.getElementById('fzrSave');
+        save.disabled = false;
+        save.textContent = 'আবেদন পাঠান';
+
+        modal().classList.add('is-on');
+        document.body.classList.add('fzr-lock');
+        document.getElementById('fzrMsg').focus();
+    }
+
+    function closeModal() {
+        var m = modal();
+        if (m) m.classList.remove('is-on');
+        document.body.classList.remove('fzr-lock');
+    }
+
+    function sendRequest() {
+        if (!reportRec) return;
+
+        var msg = (document.getElementById('fzrMsg').value || '').trim();
+        var name = (document.getElementById('fzrName').value || '').trim();
+        var phone = digitsOf(document.getElementById('fzrPhone').value).replace(/\D/g, '');
+        var save = document.getElementById('fzrSave');
+
+        if (document.getElementById('fzrTrap').value) return; // বট
+
+        if (msg.length < 5) { setStatus('কী সংশোধন করতে হবে তা লিখুন (কমপক্ষে ৫ অক্ষর)।', true); return; }
+        if (!/^01[3-9]\d{8}$/.test(phone)) {
+            setStatus('আপনার ১১ ডিজিটের মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
+            return;
+        }
+
+        var last = 0;
+        try { last = Number(localStorage.getItem('fzrLast') || 0); } catch (e) {}
+        if (last && Date.now() - last < 60000) {
+            setStatus('এক মিনিট পর আবার আবেদন পাঠাতে পারবেন।', true);
+            return;
+        }
+
+        if (typeof db === 'undefined' || !db) {
+            setStatus('আবেদন পাঠানো যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।', true);
+            return;
+        }
+
+        save.disabled = true;
+        save.textContent = 'পাঠানো হচ্ছে…';
+
+        db.collection('fuzala_corrections').add({
+            coll: COLL,
+            recName: reportRec.name || '',
+            recPhone: reportRec.phone || '',
+            recAddress: addressOf(reportRec),
+            message: msg,
+            senderName: name,
+            senderPhone: phone,
+            status: 'pending',
+            submittedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).then(function () {
+            try { localStorage.setItem('fzrLast', String(Date.now())); } catch (e) {}
+            document.getElementById('fzrRec').innerHTML = '';
+            document.getElementById('fzrMsg').value = '';
+            document.getElementById('fzrName').value = '';
+            document.getElementById('fzrPhone').value = '';
+            setStatus('✓ আপনার আবেদন জমা হয়েছে। কর্মকর্তা যাচাই করে সংশোধন করবেন।', false);
+            save.textContent = 'পাঠানো হয়েছে';
+            setTimeout(closeModal, 2600);
+        }).catch(function (e) {
+            console.error(e);
+            save.disabled = false;
+            save.textContent = 'আবেদন পাঠান';
+            setStatus((e && e.code === 'permission-denied')
+                ? 'আবেদন জমা নেওয়া যাচ্ছে না। সরাসরি অফিসে জানান।'
+                : 'আবেদন পাঠাতে সমস্যা হয়েছে। ইন্টারনেট দেখে আবার চেষ্টা করুন।', true);
+        });
+    }
+
     /* ---------------- ইভেন্ট ---------------- */
 
     var searchTimer = null;
@@ -300,6 +446,13 @@
     });
 
     els.print.addEventListener('click', printList);
+
+    els.body.addEventListener('click', function (e) {
+        var b = e.target.closest('.fz-report');
+        if (!b) return;
+        var r = state.rows[Number(b.getAttribute('data-idx'))];
+        if (r) openReport(r);
+    });
 
     els.pager.addEventListener('click', function (e) {
         var b = e.target.closest('button[data-p]');

@@ -67,7 +67,22 @@
             </div>
         </div>
 
-        <!-- ═══ ২. তালিকা ═══ -->
+        <!-- ═══ ২. সংশোধনের আবেদন ═══ -->
+        <div class="card">
+            <div class="card-title">
+                <span>📩 সংশোধনের আবেদন (<span id="reqCount">০</span>)</span>
+                <button class="btn btn-ghost" onclick="loadRequests()">🔄 রিফ্রেশ</button>
+            </div>
+            <div class="card-body">
+                <p class="hint" style="margin:0 0 10px;">
+                    পাবলিক পেজের “✏️ সংশোধন” বাটন দিয়ে ফুজালা বা তাঁর আত্মীয় যে আবেদন পাঠান, তা এখানে আসে।
+                    তথ্য ঠিক করে “সম্পন্ন” চাপুন।
+                </p>
+                <div id="reqList" class="req-list">লোড হচ্ছে…</div>
+            </div>
+        </div>
+
+        <!-- ═══ ৩. তালিকা ═══ -->
         <div class="card">
             <div class="card-title">
                 <span><span id="listTitle">জামিয়া সকল ফুজালাবৃন্দ</span> (<span id="totalCount">০</span> জন)</span>
@@ -98,7 +113,7 @@
             <div class="list-more" id="listMore"></div>
         </div>
 
-        <!-- ═══ ৩. ফর্ম ═══ -->
+        <!-- ═══ ৪. ফর্ম ═══ -->
         <div class="card" id="formCard">
             <div class="card-title">
                 <span id="formTitle">➕ নতুন এন্ট্রি যোগ করুন</span>
@@ -182,6 +197,25 @@
         @media (max-width: 600px) {
             .fz-tab { font-size: .8rem; padding: 7px 10px; }
         }
+
+        /* সংশোধনের আবেদন */
+        .req-list { display: flex; flex-direction: column; gap: 10px; }
+        .req-item {
+            border: 1px solid #e2e8e4; border-right: 4px solid #c9933b;
+            border-radius: 10px; padding: 12px 14px; background: #fffdf7;
+            font-size: .9rem; line-height: 1.7;
+        }
+        .req-item.is-done { border-right-color: #0F5132; background: #f6fbf8; opacity: .8; }
+        .req-head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+        .req-head b { color: #14342a; }
+        .req-tag {
+            display: inline-block; padding: 2px 9px; border-radius: 999px;
+            background: #eef6f1; color: #0F5132; font-size: .76rem; font-weight: 700;
+        }
+        .req-msg { margin: 6px 0; color: #333; white-space: pre-wrap; }
+        .req-meta { color: #666; font-size: .8rem; }
+        .req-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+        .req-empty { color: #666; padding: 8px 0; }
     </style>
 
     <script>
@@ -516,6 +550,74 @@
         }
 
         /* ── তালিকা বদল ───────────────────────────────────────── */
+        /* ── সংশোধনের আবেদন ──────────────────────────────── */
+        let reqRows = [];
+
+        async function loadRequests() {
+            $('reqList').textContent = 'লোড হচ্ছে…';
+            try {
+                reqRows = await restAll('fuzala_corrections');
+                reqRows.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
+                $('reqCount').textContent = toBengaliNumber(reqRows.filter(r => r.status !== 'done').length);
+                renderRequests();
+            } catch (e) {
+                $('reqList').innerHTML = '<div class="req-empty">' + errText(e) + '</div>';
+            }
+        }
+
+        function renderRequests() {
+            if (!reqRows.length) {
+                $('reqList').innerHTML = '<div class="req-empty">এখনো কোনো আবেদন আসেনি।</div>';
+                return;
+            }
+
+            $('reqList').innerHTML = reqRows.map(r => {
+                const done = r.status === 'done';
+                const when = r.submittedAt ? fmtDate(new Date(r.submittedAt)) : '';
+                return '<div class="req-item' + (done ? ' is-done' : '') + '">' +
+                    '<div class="req-head">' +
+                        '<b>' + esc(r.recName || 'নামহীন') + '</b>' +
+                        '<span class="req-tag">' + esc((COLLS[r.coll] || {}).label || r.coll || '') + '</span>' +
+                    '</div>' +
+                    '<div class="req-msg">' + esc(r.message || '') + '</div>' +
+                    '<div class="req-meta">' +
+                        (r.recPhone ? 'তালিকার ফোন: ' + esc(r.recPhone) + ' · ' : '') +
+                        (r.recAddress ? esc(r.recAddress) + ' · ' : '') +
+                        'আবেদনকারী: ' + esc(r.senderName || '—') +
+                        ' (' + esc(r.senderPhone || '—') + ')' +
+                        (when ? ' · ' + when : '') +
+                    '</div>' +
+                    '<div class="req-actions">' +
+                        (done ? '<span class="req-tag">✔ সম্পন্ন</span>'
+                              : '<button class="btn" onclick="markRequest(\'' + r.id + '\', \'done\')">✔ সম্পন্ন</button>') +
+                        '<button class="btn btn-danger" onclick="delRequest(\'' + r.id + '\')">🗑️ মুছুন</button>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+        }
+
+        async function markRequest(id, status) {
+            try {
+                await restWrite('PATCH', 'fuzala_corrections/' + encodeURIComponent(id) +
+                    '?updateMask.fieldPaths=status', { fields: restFields({ status: status }) });
+                toast('আবেদন সম্পন্ন হিসেবে চিহ্নিত হলো ✓');
+                await loadRequests();
+            } catch (e) {
+                toast(errText(e), true);
+            }
+        }
+
+        async function delRequest(id) {
+            if (!confirm('এই আবেদনটি মুছে ফেলবেন?')) return;
+            try {
+                await restWrite('DELETE', 'fuzala_corrections/' + encodeURIComponent(id));
+                toast('আবেদন মুছে ফেলা হয়েছে।');
+                await loadRequests();
+            } catch (e) {
+                toast(errText(e), true);
+            }
+        }
+
         $('tabs').addEventListener('click', e => {
             const b = e.target.closest('.fz-tab');
             if (!b || b.dataset.coll === coll) return;
@@ -530,7 +632,7 @@
             loadList();
         });
 
-        onStaffReady(() => loadList());
+        onStaffReady(() => { loadList(); loadRequests(); });
     </script>
 </body>
 </html>
