@@ -1,0 +1,445 @@
+<!-- ফাইল লোকেশন: babussalam-website/portal/fuzala.html -->
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ফুজালা তথ্যভান্ডার | জামিয়া বাবুস সালাম পোর্টাল</title>
+    <meta name="robots" content="noindex, nofollow">
+
+    <!-- ফায়ারবেস লাইব্রেরি (CDN) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <script src="firebase-config.js"></script>
+    <script>requireAuth();</script>
+
+    <link rel="stylesheet" href="../css/fonts.css">
+    <link rel="stylesheet" href="../css/portal/scholars.css">
+    <link rel="icon" type="image/png" href="../images/favicon.png">
+    <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
+    <meta name="theme-color" content="#0F5132">
+</head>
+<body>
+
+    <header class="portal-header no-print">
+        <h1>🕌 জামিয়া বাবুস সালাম — একাউন্টস</h1>
+        <nav class="portal-nav">
+            <span class="user-tag">👤 <span id="activeStaffDisplay">লোড হচ্ছে...</span></span>
+            <a href="students.html">👥 ছাত্র তালিকা</a>
+            <a href="collect.html">💰 বিল উত্তোলন</a>
+            <a href="approvals.html">📲 অনলাইন পেমেন্ট</a>
+            <a href="admissions.html">📝 ভর্তি আবেদন</a>
+            <a href="reports.html">📊 রিপোর্ট সেন্টার</a>
+            <a href="scholars.html">🌳 মনীষী তালিকা</a>
+            <a href="fuzala.html" class="active">👥 ফুজালা তথ্যভান্ডার</a>
+            <a href="javascript:void(0)" onclick="logoutPortal()" style="background:#dc3545;">✕ লগআউট</a>
+        </nav>
+    </header>
+
+    <div class="container">
+
+        <!-- ═══ ১. কোন তালিকা ═══ -->
+        <div class="card">
+            <div class="card-title">
+                <span>👥 ফুজালা তথ্যভান্ডার</span>
+                <div class="form-actions" style="margin:0;">
+                    <button class="btn btn-ghost" onclick="loadList()">🔄 রিফ্রেশ</button>
+                    <a class="btn" id="publicLink" href="../fuzala/index.html" target="_blank" rel="noopener">👁️ পাবলিক পেজ</a>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="fz-tabs" id="tabs">
+                    <button type="button" class="fz-tab is-on" data-coll="fuzala">জামিয়া সকল ফুজালাবৃন্দ</button>
+                    <button type="button" class="fz-tab" data-coll="sathi">সালের সকল সাথী</button>
+                    <button type="button" class="fz-tab" data-coll="kholafa">বড় হুজুরের খোলাফা</button>
+                    <button type="button" class="fz-tab" data-coll="madrasa">সকল শাখা মাদ্রাসা</button>
+                    <button type="button" class="fz-tab" data-coll="kafela">কাফেলার সাথীগন</button>
+                </div>
+                <p class="hint" style="margin:10px 0 0;">
+                    এই প্যানেলে যা বদলাবেন, পাবলিক পেজে সাথে সাথে দেখা যাবে। ডান পাশের পাবলিক পেজ লিংকে ক্লিক করে মিলিয়ে নিতে পারেন।
+                </p>
+            </div>
+        </div>
+
+        <!-- ═══ ২. তালিকা ═══ -->
+        <div class="card">
+            <div class="card-title">
+                <span><span id="listTitle">জামিয়া সকল ফুজালাবৃন্দ</span> (<span id="totalCount">০</span> জন)</span>
+            </div>
+
+            <div class="card-body">
+                <input type="search" id="listSearch" class="search-box" placeholder="🔍 নাম, পিতা, ফোন বা গ্রাম লিখে খুঁজুন" oninput="renderTable()">
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>নাম</th>
+                            <th>পিতা</th>
+                            <th>ফোন</th>
+                            <th>শিক্ষাবর্ষ</th>
+                            <th>জেলা / থানা</th>
+                            <th style="text-align:center;">মন্তব্য</th>
+                            <th style="text-align:center;">অ্যাকশন</th>
+                        </tr>
+                    </thead>
+                    <tbody id="listBody">
+                        <tr><td colspan="7" class="empty-row">লোড হচ্ছে…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="list-more" id="listMore"></div>
+        </div>
+
+        <!-- ═══ ৩. ফর্ম ═══ -->
+        <div class="card" id="formCard">
+            <div class="card-title">
+                <span id="formTitle">➕ নতুন এন্ট্রি যোগ করুন</span>
+                <button class="btn btn-ghost" onclick="resetForm()">✕ ফর্ম খালি করুন</button>
+            </div>
+
+            <div class="card-body">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>নাম *</label>
+                        <input type="text" id="fName" placeholder="যেমন: মাও. আব্দুল্লাহ">
+                    </div>
+                    <div class="form-group">
+                        <label>পিতা</label>
+                        <input type="text" id="fFather" placeholder="পিতার নাম">
+                    </div>
+                    <div class="form-group">
+                        <label>ফোন</label>
+                        <input type="tel" id="fPhone" placeholder="যেমন: 01712345678" inputmode="numeric">
+                    </div>
+                    <div class="form-group">
+                        <label>শিক্ষাবর্ষ</label>
+                        <input type="text" id="fSession" placeholder="যেমন: ২০২৬-২৭">
+                    </div>
+                    <div class="form-group">
+                        <label>দাওরা / ইফতা</label>
+                        <input type="text" id="fGrade" placeholder="যেমন: দাওরায়ে হাদিস">
+                    </div>
+                    <div class="form-group">
+                        <label>জেলা</label>
+                        <input type="text" id="fDistrict" placeholder="যেমন: কিশোরগঞ্জ">
+                    </div>
+                    <div class="form-group">
+                        <label>থানা</label>
+                        <input type="text" id="fThana" placeholder="যেমন: ইটনা">
+                    </div>
+                    <div class="form-group">
+                        <label>ইউনিয়ন</label>
+                        <input type="text" id="fUnion" placeholder="ইউনিয়নের নাম">
+                    </div>
+                    <div class="form-group">
+                        <label>গ্রাম</label>
+                        <input type="text" id="fVillage" placeholder="গ্রামের নাম">
+                    </div>
+
+                    <div class="form-group full">
+                        <label>সংশোধনী মন্তব্য <span class="hint">(সম্পাদনার সময় লিখলে ইতিহাসে জমা হবে)</span></label>
+                        <input type="text" id="fNote" placeholder="যেমন: ফোন নম্বর ভুল ছিল — তালিকা থেকে ঠিক করা হলো">
+                        <span class="hint" id="noteHint"></span>
+                    </div>
+                </div>
+
+                <div id="noteBox" style="display:none;">
+                    <label style="font-weight:700;font-size:.9rem;">🕘 সংশোধনীর ইতিহাস</label>
+                    <div class="chips" id="noteList" style="margin-top:6px;"></div>
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn" id="saveBtn" onclick="saveEntry()">💾 সংরক্ষণ করুন</button>
+                    <button class="btn btn-ghost" onclick="resetForm()">বাতিল</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <style>
+        /* এই পেজের নিজস্ব কিছু ছোট স্টাইল */
+        .fz-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+        .fz-tab {
+            padding: 8px 14px; border: 1px solid #d7e0da; border-radius: 8px;
+            background: #fff; color: #0F5132; font-family: inherit; font-size: .88rem;
+            cursor: pointer;
+        }
+        .fz-tab:hover { background: #eef6f1; }
+        .fz-tab.is-on { background: #0F5132; border-color: #0F5132; color: #fff; font-weight: 700; }
+        #noteBox { margin: 12px 0 4px; }
+        .chip.note-chip { background: #f6f2e6; color: #6b5a20; font-size: .82rem; }
+        @media (max-width: 600px) {
+            .fz-tab { font-size: .8rem; padding: 7px 10px; }
+        }
+    </style>
+
+    <script>
+        /* ═══════════════════════════════════════════════════════════
+           ফুজালা তথ্যভান্ডার — অ্যাডমিন প্যানেল
+           পাঁচ কালেকশন: fuzala, sathi, kholafa, madrasa, kafela
+           ═══════════════════════════════════════════════════════════ */
+
+        const COLLS = {
+            fuzala: { label: 'জামিয়া সকল ফুজালাবৃন্দ', page: '../fuzala/index.html' },
+            sathi: { label: 'সালের সকল সাথী', page: '../fuzala/sathi.html' },
+            kholafa: { label: 'বড় হুজুরের খোলাফা', page: '../fuzala/kholafa.html' },
+            madrasa: { label: 'সকল শাখা মাদ্রাসা', page: '../fuzala/madrasa.html' },
+            kafela: { label: 'কাফেলার সাথীগন', page: '../fuzala/kafela.html' }
+        };
+
+        const FIELDS = {
+            name: 'fName', father: 'fFather', phone: 'fPhone', session: 'fSession',
+            grade: 'fGrade', district: 'fDistrict', thana: 'fThana',
+            union: 'fUnion', village: 'fVillage'
+        };
+
+        const LIST_LIMIT = 20;
+
+        let coll = 'fuzala';
+        let rows = [];
+        let editingId = null;
+        let listExpanded = false;
+
+        const $ = id => document.getElementById(id);
+        const val = id => ($(id).value || '').trim();
+
+        function toast(msg, isErr) {
+            const t = $('toast');
+            t.textContent = msg;
+            t.className = 'toast show' + (isErr ? ' err' : '');
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => { t.className = 'toast'; }, 3200);
+        }
+
+        function errText(e) {
+            if (e && (e.code === 'permission-denied' || /permission/i.test(e.message || ''))) {
+                return 'অনুমতি নেই — আগে অ্যাডমিন হিসেবে লগইন করুন।';
+            }
+            return 'সমস্যা: ' + ((e && e.message) || e);
+        }
+
+        /* ── তালিকা লোড ───────────────────────────────────────── */
+        let loading = false;
+
+        async function loadList(attempt) {
+            attempt = attempt || 1;
+            loading = true;
+            $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">লোড হচ্ছে…</td></tr>';
+
+            try {
+                const snap = await db.collection(coll).get();
+                rows = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+                rows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
+                $('totalCount').textContent = toBengaliNumber(rows.length);
+                listExpanded = false;
+                renderTable();
+            } catch (e) {
+                // লগইনের তথ্য তৈরি হতে দেরি হলে প্রথম চেষ্টায় অনুমতি-ভুল আসতে পারে
+                const temp = /permission|offline|unavailable|network/i.test(
+                    ((e && e.code) || '') + ' ' + ((e && e.message) || ''));
+                if (temp && attempt < 3) {
+                    setTimeout(() => loadList(attempt + 1), 1200);
+                    return;
+                }
+                rows = [];
+                $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' + errText(e) + '</td></tr>';
+            } finally {
+                loading = false;
+            }
+        }
+
+        function notesOf(r) {
+            return Array.isArray(r.notes) ? r.notes.filter(n => n && n.text) : [];
+        }
+
+        function matchRow(r, q) {
+            const hay = [r.name, r.father, r.phone, r.village, r.union, r.thana, r.district, r.session, r.grade]
+                .filter(Boolean).join(' ').toLowerCase();
+            return hay.includes(q) || String(r.phone || '').includes(q);
+        }
+
+        function renderTable() {
+            const q = ($('listSearch').value || '').trim().toLowerCase();
+            const list = q ? rows.filter(r => matchRow(r, q)) : rows.slice();
+
+            if (!list.length) {
+                $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">' +
+                    (rows.length ? 'এই খোঁজে কেউ নেই।' : 'এই তালিকায় এখনো কোনো এন্ট্রি নেই। নিচের ফর্মে নতুন এন্ট্রি যোগ করুন।') +
+                    '</td></tr>';
+                $('listMore').innerHTML = '';
+                return;
+            }
+
+            const shown = listExpanded ? list : list.slice(0, LIST_LIMIT);
+
+            $('listBody').innerHTML = shown.map(r => {
+                const n = notesOf(r).length;
+                return '<tr>' +
+                    '<td><b>' + esc(r.name || 'নামহীন') + '</b></td>' +
+                    '<td>' + esc(r.father || '—') + '</td>' +
+                    '<td>' + esc(r.phone || '—') + '</td>' +
+                    '<td>' + esc(r.session || '—') + '</td>' +
+                    '<td>' + esc([r.district, r.thana].filter(Boolean).join(' / ') || '—') + '</td>' +
+                    '<td style="text-align:center;">' + (n ? '💬 ' + toBengaliNumber(n) : '—') + '</td>' +
+                    '<td style="text-align:center;white-space:nowrap;">' +
+                        '<button class="btn btn-ghost" onclick="editEntry(\'' + r.id + '\')">✏️ সম্পাদনা</button> ' +
+                        '<button class="btn btn-danger" onclick="delEntry(\'' + r.id + '\')">🗑️</button>' +
+                    '</td>' +
+                '</tr>';
+            }).join('');
+
+            if (list.length > LIST_LIMIT) {
+                $('listMore').innerHTML =
+                    '<button class="btn btn-ghost" type="button" onclick="toggleList()">' +
+                        (listExpanded
+                            ? '▴ কমিয়ে দেখুন'
+                            : '▾ সব ' + toBengaliNumber(list.length) + 'টি দেখুন') +
+                    '</button>' +
+                    (listExpanded ? ''
+                        : '<span class="list-more-note">আরও ' + toBengaliNumber(list.length - shown.length) +
+                          'টি লুকানো আছে। নাম লিখে খুঁজলেই পাবেন।</span>');
+            } else {
+                $('listMore').innerHTML = '';
+            }
+        }
+
+        function toggleList() {
+            listExpanded = !listExpanded;
+            renderTable();
+        }
+
+        /* ── ফর্ম ─────────────────────────────────────────────── */
+        function resetForm() {
+            editingId = null;
+            Object.keys(FIELDS).forEach(k => { $(FIELDS[k]).value = ''; });
+            $('fNote').value = '';
+            $('formTitle').textContent = '➕ নতুন এন্ট্রি যোগ করুন (' + COLLS[coll].label + ')';
+            $('saveBtn').textContent = '💾 সংরক্ষণ করুন';
+            $('noteBox').style.display = 'none';
+            $('noteList').innerHTML = '';
+            $('noteHint').textContent = '';
+        }
+
+        function editEntry(id) {
+            const r = rows.find(x => x.id === id);
+            if (!r) return;
+
+            editingId = id;
+            Object.keys(FIELDS).forEach(k => { $(FIELDS[k]).value = r[k] || ''; });
+            $('fNote').value = '';
+            $('formTitle').textContent = '✏️ সম্পাদনা: ' + (r.name || '');
+            $('saveBtn').textContent = '💾 পরিবর্তন সংরক্ষণ করুন';
+            $('noteHint').textContent = 'এই এন্ট্রির আগের তথ্য বদলালে কী বদলেছে তা লিখে রাখুন।';
+
+            const notes = notesOf(r);
+            if (notes.length) {
+                $('noteBox').style.display = '';
+                $('noteList').innerHTML = notes.slice().reverse().map(n =>
+                    '<span class="chip note-chip">' + esc(n.text) +
+                    (n.by ? ' — ' + esc(n.by) : '') +
+                    (n.at ? ' (' + esc(String(n.at).slice(0, 10)) + ')' : '') + '</span>'
+                ).join('');
+            } else {
+                $('noteBox').style.display = 'none';
+                $('noteList').innerHTML = '';
+            }
+
+            $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function cleanPhone() {
+            const raw = val('fPhone').replace(/[^\d+]/g, '');
+            return raw;
+        }
+
+        async function saveEntry() {
+            const name = val('fName');
+            if (name.length < 3) { toast('নাম লিখতে হবে (কমপক্ষে ৩ অক্ষর)।', true); $('fName').focus(); return; }
+
+            const phone = cleanPhone();
+            if (phone && !/^01[3-9]\d{8}$/.test(phone)) {
+                toast('ফোন নম্বর ১১ ডিজিটের হতে হবে (যেমন: 01712345678)।', true);
+                $('fPhone').focus();
+                return;
+            }
+
+            $('saveBtn').disabled = true;
+
+            const data = {};
+            Object.keys(FIELDS).forEach(k => { data[k] = val(FIELDS[k]); });
+            data.phone = phone;
+
+            const note = val('fNote');
+            if (note) {
+                const old = editingId ? (rows.find(x => x.id === editingId) || {}) : {};
+                const notes = notesOf(old);
+                notes.push({
+                    text: note,
+                    by: (typeof cashierName === 'function' ? cashierName() : ''),
+                    at: new Date().toISOString().slice(0, 10)
+                });
+                data.notes = notes;
+            }
+
+            data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+            data.updatedBy = (typeof cashierName === 'function' ? cashierName() : '');
+
+            try {
+                if (editingId) {
+                    await db.collection(coll).doc(editingId).set(data, { merge: true });
+                    toast('পরিবর্তন সংরক্ষিত হয়েছে ✓');
+                } else {
+                    data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+                    await db.collection(coll).add(data);
+                    toast('নতুন এন্ট্রি যোগ হয়েছে ✓');
+                }
+                resetForm();
+                await loadList();
+            } catch (e) {
+                toast(errText(e), true);
+            } finally {
+                $('saveBtn').disabled = false;
+            }
+        }
+
+        async function delEntry(id) {
+            const r = rows.find(x => x.id === id);
+            if (!r) return;
+            if (!confirm('“' + (r.name || '') + '” মুছে ফেলবেন?\nমুছে ফেলা তথ্য ফেরানো যাবে না।')) return;
+
+            try {
+                await db.collection(coll).doc(id).delete();
+                if (editingId === id) resetForm();
+                toast('মুছে ফেলা হয়েছে।');
+                await loadList();
+            } catch (e) {
+                toast(errText(e), true);
+            }
+        }
+
+        /* ── তালিকা বদল ───────────────────────────────────────── */
+        $('tabs').addEventListener('click', e => {
+            const b = e.target.closest('.fz-tab');
+            if (!b || b.dataset.coll === coll) return;
+
+            coll = b.dataset.coll;
+            [...document.querySelectorAll('.fz-tab')].forEach(x => x.classList.toggle('is-on', x === b));
+            $('listTitle').textContent = COLLS[coll].label;
+            $('publicLink').href = COLLS[coll].page;
+            $('listSearch').value = '';
+            $('totalCount').textContent = '০';
+            resetForm();
+            loadList();
+        });
+
+        onStaffReady(() => loadList());
+    </script>
+</body>
+</html>

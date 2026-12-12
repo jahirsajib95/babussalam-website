@@ -4,3 +4,9 @@
 __pycache__/
 .tmp-server.log
 .tmp-*
+
+# ফুজালা: কাঁচা সোর্স ডকুমেন্ট ও বিল্ডের মাঝের ফাইল (রিপোতে দরকার নেই)
+ফুজালা/
+fuzala/fuzala-all.json
+fuzala/fuzala-raw.json
+fuzala/fuzala-review.csv

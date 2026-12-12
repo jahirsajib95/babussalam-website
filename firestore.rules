@@ -97,6 +97,15 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ── ফুজালা তথ্যভান্ডার (৫ কালেকশন) ──────────────────────────
+    // পাবলিক পেজ পাঁচটি তালিকা পড়ে, তাই read সবার জন্য খোলা।
+    // লেখা/সংশোধন শুধু কর্মকর্তারা (অ্যাডমিন প্যানেল)।
+    match /fuzala/{id}  { allow read: if true; allow write: if isAdmin(); }
+    match /sathi/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /kholafa/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /madrasa/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /kafela/{id}  { allow read: if true; allow write: if isAdmin(); }
+
     // ── হোমপেজের ভিজিটর কাউন্টার ───────────────────────────────
     // নথি: total (সর্বমোট) এবং daily_YYYY-MM-DD (দিনের হিসাব)
     // নিয়ম: যে কেউ পড়তে পারবে, কিন্তু কেউ এক ধাপে (+১) বেশি বাড়াতে পারবে না
