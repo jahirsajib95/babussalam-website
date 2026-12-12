@@ -303,13 +303,16 @@
 
         async function restAll(collName) {
             const all = [];
+            // সংশোধনের আবেদন পড়তে অ্যাডমিন হিসেবে লগইন লাগে — তাই টোকেন সাথে পাঠাই
+            const idToken = (typeof auth !== 'undefined' && auth && auth.currentUser)
+                ? await auth.currentUser.getIdToken() : '';
             let token = '';
             for (let i = 0; i < 30; i++) {
                 // key ছাড়া চাওয়া গেলে গুগল খুব দ্রুত আটকে দেয় (429), তাই key দেওয়া হয়
                 const url = REST_ROOT + collName + '?pageSize=300' +
                     (API_KEY ? '&key=' + encodeURIComponent(API_KEY) : '') +
                     (token ? '&pageToken=' + encodeURIComponent(token) : '');
-                const r = await fetch(url);
+                const r = await fetch(url, idToken ? { headers: { Authorization: 'Bearer ' + idToken } } : undefined);
                 if (r.status === 403) {
                     const err = new Error('permission-denied');
                     err.code = 'permission-denied';
