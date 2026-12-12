@@ -113,19 +113,45 @@ service cloud.firestore {
     match /fuzala_corrections/{id} {
       allow create: if request.resource.data.keys().hasOnly([
              'coll', 'recName', 'recPhone', 'recAddress', 'field', 'newValue',
-             'message', 'senderName', 'senderPhone', 'status', 'submittedAt'])
+             'message', 'senderName', 'senderPhone', 'status', 'submittedAt',
+             'xName', 'xFather', 'xPhone', 'xSession', 'xGrade',
+             'xDistrict', 'xThana', 'xUnion', 'xVillage'])
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedAt == request.time
         && request.resource.data.coll in ['fuzala', 'sathi', 'kholafa', 'madrasa', 'kafela']
         && request.resource.data.field in ['name', 'father', 'phone', 'session', 'grade',
-             'district', 'thana', 'union', 'village', 'other']
+             'district', 'thana', 'union', 'village', 'other', 'new']
         && request.resource.data.newValue is string
         && request.resource.data.newValue.size() >= 1
         && request.resource.data.newValue.size() <= 120
         && request.resource.data.message is string
         && request.resource.data.message.size() <= 600
         && request.resource.data.senderPhone is string
-        && request.resource.data.senderPhone.matches('01[3-9][0-9]{8}');
+        && request.resource.data.senderPhone.matches('01[3-9][0-9]{8}')
+        // নতুন তথ্য যোগের আবেদনে সব ঘর পাঠানো হয়, প্রতিটি ছোট লেখা হতে হবে
+        && (request.resource.data.field != 'new' || (
+             request.resource.data.keys().hasAll(['xName', 'xFather', 'xPhone', 'xSession',
+                 'xGrade', 'xDistrict', 'xThana', 'xUnion', 'xVillage'])
+             && request.resource.data.xName is string
+             && request.resource.data.xName.size() >= 2
+             && request.resource.data.xName.size() <= 120
+             && request.resource.data.xFather is string
+             && request.resource.data.xFather.size() <= 120
+             && request.resource.data.xPhone is string
+             && request.resource.data.xPhone.size() <= 120
+             && request.resource.data.xSession is string
+             && request.resource.data.xSession.size() <= 120
+             && request.resource.data.xGrade is string
+             && request.resource.data.xGrade.size() <= 120
+             && request.resource.data.xDistrict is string
+             && request.resource.data.xDistrict.size() <= 120
+             && request.resource.data.xThana is string
+             && request.resource.data.xThana.size() <= 120
+             && request.resource.data.xUnion is string
+             && request.resource.data.xUnion.size() <= 120
+             && request.resource.data.xVillage is string
+             && request.resource.data.xVillage.size() <= 120
+           ));
       allow read, update, delete: if isAdmin();
     }
 

@@ -65,6 +65,16 @@
 
 .fz-btn:hover { background: rgba(255, 255, 255, .22); }
 
+/* “তথ্য যোগ করুন” — মূল কাজের বাটন, তাই একটু আলাদা রঙ */
+.fz-btn.fz-add {
+    background: #c9933b;
+    border-color: #c9933b;
+    color: #1c1409;
+    font-weight: 700;
+}
+
+.fz-btn.fz-add:hover { background: #dba743; }
+
 /* ── ফিল্টার ── */
 .fz-filters {
     display: grid;

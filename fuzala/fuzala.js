@@ -281,6 +281,7 @@
     // নিষ্পত্তি শুধু অ্যাডমিন প্যানেল (portal/fuzala.html) থেকে হয়।
 
     var reportRec = null;
+    var reportMode = 'fix'; // 'fix' = সংশোধন, 'add' = নতুন তথ্য যোগ
 
     function modal() { return document.getElementById('fzrOverlay'); }
 
@@ -293,24 +294,54 @@
         d.innerHTML =
             '<div class="fzr-box" role="dialog" aria-modal="true" aria-labelledby="fzrTitle">' +
                 '<h3 id="fzrTitle">✏️ তথ্য সংশোধনের আবেদন</h3>' +
-                '<p class="fzr-sub">তালিকার তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।</p>' +
+                '<p class="fzr-sub" id="fzrSub">তালিকায় তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।</p>' +
                 '<div class="fzr-rec" id="fzrRec"></div>' +
-                '<label for="fzrField">কোন তথ্যটি ভুল? *</label>' +
-                '<select id="fzrField">' +
-                    '<option value="">— বেছে নিন —</option>' +
-                    '<option value="name">নাম</option>' +
-                    '<option value="father">পিতা</option>' +
-                    '<option value="phone">ফোন</option>' +
-                    '<option value="session">শিক্ষাবর্ষ</option>' +
-                    '<option value="grade">দাওরা / ইফতা</option>' +
-                    '<option value="district">জেলা</option>' +
-                    '<option value="thana">থানা</option>' +
-                    '<option value="union">ইউনিয়ন</option>' +
-                    '<option value="village">গ্রাম</option>' +
-                    '<option value="other">অন্য কিছু</option>' +
-                '</select>' +
-                '<label for="fzrNew">সঠিক তথ্য *</label>' +
-                '<input type="text" id="fzrNew" maxlength="120" placeholder="যেমন: 01812345678">' +
+                '<div id="fzrFixBox">' +
+                    '<label for="fzrField">কোন তথ্যটি ভুল? *</label>' +
+                    '<select id="fzrField">' +
+                        '<option value="">— বেছে নিন —</option>' +
+                        '<option value="name">নাম</option>' +
+                        '<option value="father">পিতা</option>' +
+                        '<option value="phone">ফোন</option>' +
+                        '<option value="session">শিক্ষাবর্ষ</option>' +
+                        '<option value="grade">দাওরা / ইফতা</option>' +
+                        '<option value="district">জেলা</option>' +
+                        '<option value="thana">থানা</option>' +
+                        '<option value="union">ইউনিয়ন</option>' +
+                        '<option value="village">গ্রাম</option>' +
+                        '<option value="other">অন্য কিছু</option>' +
+                    '</select>' +
+                    '<label for="fzrNew">সঠিক তথ্য *</label>' +
+                    '<input type="text" id="fzrNew" maxlength="120" placeholder="যেমন: 01812345678">' +
+                '</div>' +
+                '<div id="fzrAddBox" style="display:none">' +
+                    '<label for="fzrXName">নাম *</label>' +
+                    '<input type="text" id="fzrXName" maxlength="120" placeholder="যার তথ্য যোগ করবেন তার নাম">' +
+                    '<div class="fzr-row">' +
+                        '<div><label for="fzrXFather">পিতা</label>' +
+                            '<input type="text" id="fzrXFather" maxlength="120"></div>' +
+                        '<div><label for="fzrXPhone">ফোন</label>' +
+                            '<input type="text" id="fzrXPhone" maxlength="60" placeholder="01712345678"></div>' +
+                    '</div>' +
+                    '<div class="fzr-row">' +
+                        '<div><label for="fzrXSession">শিক্ষাবর্ষ</label>' +
+                            '<input type="text" id="fzrXSession" maxlength="60"></div>' +
+                        '<div><label for="fzrXGrade">দাওরা / ইফতা</label>' +
+                            '<input type="text" id="fzrXGrade" maxlength="60"></div>' +
+                    '</div>' +
+                    '<div class="fzr-row">' +
+                        '<div><label for="fzrXDistrict">জেলা</label>' +
+                            '<input type="text" id="fzrXDistrict" maxlength="60"></div>' +
+                        '<div><label for="fzrXThana">থানা</label>' +
+                            '<input type="text" id="fzrXThana" maxlength="60"></div>' +
+                    '</div>' +
+                    '<div class="fzr-row">' +
+                        '<div><label for="fzrXUnion">ইউনিয়ন</label>' +
+                            '<input type="text" id="fzrXUnion" maxlength="60"></div>' +
+                        '<div><label for="fzrXVillage">গ্রাম</label>' +
+                            '<input type="text" id="fzrXVillage" maxlength="60"></div>' +
+                    '</div>' +
+                '</div>' +
                 '<label for="fzrMsg">সম্পর্কে বিস্তারিত (ঐচ্ছিক)</label>' +
                 '<textarea id="fzrMsg" rows="2" maxlength="500" placeholder="যেমন: এই নম্বরটি এখন আর চালু নেই"></textarea>' +
                 '<div class="fzr-row">' +
@@ -343,9 +374,51 @@
         s.textContent = text;
     }
 
+    function setMode() {
+        var add = reportMode === 'add';
+        document.getElementById('fzrFixBox').style.display = add ? 'none' : '';
+        document.getElementById('fzrAddBox').style.display = add ? '' : 'none';
+        document.getElementById('fzrTitle').textContent = add
+            ? '➕ তালিকায় নতুন তথ্য যোগ করুন'
+            : '✏️ তথ্য সংশোধনের আবেদন';
+        document.getElementById('fzrSub').textContent = add
+            ? 'যার তথ্য তালিকায় নেই, তাঁর তথ্য নিচে লিখে জানান। কর্মকর্তা যাচাই করে যোগ করবেন।'
+            : 'তালিকায় তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।';
+    }
+
+    function clearFields() {
+        ['fzrField', 'fzrNew', 'fzrMsg', 'fzrName', 'fzrPhone', 'fzrTrap',
+         'fzrXName', 'fzrXFather', 'fzrXPhone', 'fzrXSession', 'fzrXGrade',
+         'fzrXDistrict', 'fzrXThana', 'fzrXUnion', 'fzrXVillage'
+        ].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        var s = document.getElementById('fzrStatus');
+        s.style.display = 'none';
+        var save = document.getElementById('fzrSave');
+        save.disabled = false;
+        save.textContent = 'আবেদন পাঠান';
+    }
+
+    function openAdd() {
+        ensureModal();
+        reportRec = null;
+        reportMode = 'add';
+        setMode();
+        clearFields();
+        document.getElementById('fzrRec').innerHTML = '';
+
+        modal().classList.add('is-on');
+        document.body.classList.add('fzr-lock');
+        document.getElementById('fzrXName').focus();
+    }
+
     function openReport(r) {
         ensureModal();
         reportRec = r;
+        reportMode = 'fix';
+        setMode();
 
         document.getElementById('fzrRec').innerHTML =
             '<b>' + esc(r.name) + '</b>' +
@@ -353,17 +426,7 @@
             (r.phone ? '<span>ফোন: ' + esc(fmtPhone(r.phone)) + '</span>' : '') +
             (addressOf(r) ? '<span>' + esc(addressOf(r)) + '</span>' : '');
 
-        document.getElementById('fzrField').value = '';
-        document.getElementById('fzrNew').value = '';
-        document.getElementById('fzrMsg').value = '';
-        document.getElementById('fzrName').value = '';
-        document.getElementById('fzrPhone').value = '';
-        document.getElementById('fzrTrap').value = '';
-        var s = document.getElementById('fzrStatus');
-        s.style.display = 'none';
-        var save = document.getElementById('fzrSave');
-        save.disabled = false;
-        save.textContent = 'আবেদন পাঠান';
+        clearFields();
 
         modal().classList.add('is-on');
         document.body.classList.add('fzr-lock');
@@ -376,7 +439,86 @@
         document.body.classList.remove('fzr-lock');
     }
 
+    function rateLimited() {
+        var last = 0;
+        try { last = Number(localStorage.getItem('fzrLast') || 0); } catch (e) {}
+        if (last && Date.now() - last < 60000) {
+            setStatus('এক মিনিট পর আবার আবেদন পাঠাতে পারবেন।', true);
+            return true;
+        }
+        return false;
+    }
+
+    // নতুন তথ্য যোগের আবেদন
+    function sendAdd() {
+        var v = function (id) { return (document.getElementById(id).value || '').trim(); };
+        var xName = v('fzrXName');
+        var xPhone = v('fzrXPhone');
+        var msg = v('fzrMsg');
+        var name = v('fzrName');
+        var phone = digitsOf(v('fzrPhone')).replace(/\D/g, '');
+        var save = document.getElementById('fzrSave');
+
+        if (document.getElementById('fzrTrap').value) return; // বট
+
+        if (xName.length < 2) { setStatus('যার তথ্য যোগ করবেন, তাঁর নাম লিখুন।', true); return; }
+        if (xPhone && !/^(01[3-9]\d{8})(,\s*01[3-9]\d{8})*$/.test(xPhone)) {
+            setStatus('সঠিক মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
+            return;
+        }
+        if (!/^01[3-9]\d{8}$/.test(phone)) {
+            setStatus('আপনার ১১ ডিজিটের মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
+            return;
+        }
+        if (rateLimited()) return;
+
+        if (typeof db === 'undefined' || !db) {
+            setStatus('আবেদন পাঠানো যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।', true);
+            return;
+        }
+
+        save.disabled = true;
+        save.textContent = 'পাঠানো হচ্ছে…';
+
+        db.collection('fuzala_corrections').add({
+            coll: COLL,
+            recName: xName,
+            recPhone: xPhone,
+            recAddress: [v('fzrXVillage'), v('fzrXUnion'), v('fzrXThana'), v('fzrXDistrict')]
+                .filter(Boolean).join(', '),
+            field: 'new',
+            newValue: xName,
+            xName: xName,
+            xFather: v('fzrXFather'),
+            xPhone: xPhone,
+            xSession: v('fzrXSession'),
+            xGrade: v('fzrXGrade'),
+            xDistrict: v('fzrXDistrict'),
+            xThana: v('fzrXThana'),
+            xUnion: v('fzrXUnion'),
+            xVillage: v('fzrXVillage'),
+            message: msg,
+            senderName: name,
+            senderPhone: phone,
+            status: 'pending',
+            submittedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).then(function () {
+            try { localStorage.setItem('fzrLast', String(Date.now())); } catch (e) {}
+            setStatus('✓ আপনার তথ্য জমা হয়েছে। কর্মকর্তা যাচাই করে তালিকায় যোগ করবেন।', false);
+            save.textContent = 'পাঠানো হয়েছে';
+            setTimeout(closeModal, 3000);
+        }).catch(function (e) {
+            console.error(e);
+            save.disabled = false;
+            save.textContent = 'আবেদন পাঠান';
+            setStatus((e && e.code === 'permission-denied')
+                ? 'আবেদন জমা নেওয়া যাচ্ছে না। সরাসরি অফিসে জানান।'
+                : 'আবেদন পাঠাতে সমস্যা হয়েছে। ইন্টারনেট দেখে আবার চেষ্টা করুন।', true);
+        });
+    }
+
     function sendRequest() {
+        if (reportMode === 'add') { sendAdd(); return; }
         if (!reportRec) return;
 
         var field = document.getElementById('fzrField').value;
@@ -478,7 +620,10 @@
         els.search.focus();
     });
 
-    els.print.addEventListener('click', printList);
+            els.print.addEventListener('click', printList);
+
+        var addBtn = document.getElementById('fzAddBtn');
+        if (addBtn) addBtn.addEventListener('click', openAdd);
 
     els.body.addEventListener('click', function (e) {
         var b = e.target.closest('.fz-report');

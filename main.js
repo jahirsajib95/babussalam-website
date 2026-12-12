@@ -118,14 +118,30 @@ function initMenu() {
     highlightActive();
 }
 
+// পথ তুলনার জন্য সরল রূপ: শেষের `/` আর `index.html` বাদ
+function normPath(p) {
+    p = String(p || '').replace(/\/+$/, '');
+    p = p.replace(/\/index\.html?$/i, '');
+    try { p = decodeURIComponent(p); } catch (e) {}
+    return p.toLowerCase();
+}
+
 // বর্তমান পেজ হাইলাইট
+// পুরো পথ মিলিয়ে দেখি, শুধু ফাইলের নাম নয় — নইলে `/fuzala/index.html` আর
+// `/scholars/index.html` দুটোই হোমপেজে সিলেক্ট হয়ে যেত।
 function highlightActive() {
-    var current = window.location.pathname.split('/').pop() || 'index.html';
+    var here = normPath(window.location.pathname);
     var links = document.querySelectorAll('.nav-menu a');
 
     for (var i = 0; i < links.length; i++) {
         var href = links[i].getAttribute('href') || '';
-        if (href.split('/').pop() === current) {
+        if (!href || href.charAt(0) === '#') continue;
+
+        var linkPath;
+        try { linkPath = normPath(new URL(href, window.location.href).pathname); }
+        catch (e) { linkPath = normPath(href); }
+
+        if (linkPath && linkPath === here) {
             links[i].style.background = '#C8E6C9';
             links[i].style.color = '#0F5132';
             links[i].style.fontWeight = '700';

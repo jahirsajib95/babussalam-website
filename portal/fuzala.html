@@ -556,8 +556,25 @@
         const FIELD_LABELS = {
             name: 'নাম', father: 'পিতা', phone: 'ফোন', session: 'শিক্ষাবর্ষ',
             grade: 'দাওরা / ইফতা', district: 'জেলা', thana: 'থানা',
-            union: 'ইউনিয়ন', village: 'গ্রাম', other: 'অন্য কিছু'
+            union: 'ইউনিয়ন', village: 'গ্রাম', other: 'অন্য কিছু',
+            new: 'নতুন তথ্য'
         };
+
+        // আবেদনে আসা নতুন এন্ট্রির তথ্য পড়া
+        function rv(r, k) { return String(r['x' + k] || ''); }
+
+        function addSummary(r) {
+            return [
+                ['পিতা', rv(r, 'Father')],
+                ['ফোন', rv(r, 'Phone')],
+                ['শিক্ষাবর্ষ', rv(r, 'Session')],
+                ['দাওরা / ইফতা', rv(r, 'Grade')],
+                ['গ্রাম', rv(r, 'Village')],
+                ['ইউনিয়ন', rv(r, 'Union')],
+                ['থানা', rv(r, 'Thana')],
+                ['জেলা', rv(r, 'District')]
+            ].filter(x => x[1]).map(x => x[0] + ': ' + x[1]).join(' | ');
+        }
 
         function nrmText(s) {
             return normDigits(String(s || '')).replace(/\s+/g, '').toLowerCase();
@@ -567,6 +584,38 @@
         async function takeRequest(id) {
             const r = reqRows.find(x => x.id === id);
             if (!r) return;
+
+            // নতুন তথ্যের আবেদন — ফাঁকা ফর্মে আবেদনকারীর তথ্য বসাই
+            if (r.field === 'new') {
+                if (r.coll && r.coll !== coll && COLLS[r.coll]) {
+                    coll = r.coll;
+                    [...document.querySelectorAll('.fz-tab')]
+                        .forEach(x => x.classList.toggle('is-on', x.dataset.coll === coll));
+                    $('listTitle').textContent = COLLS[coll].label;
+                    $('publicLink').href = COLLS[coll].page;
+                    $('listSearch').value = '';
+                    $('totalCount').textContent = '০';
+                    await loadList();
+                }
+                resetForm();
+
+                const map = {
+                    name: rv(r, 'Name'), father: rv(r, 'Father'), phone: rv(r, 'Phone'),
+                    session: rv(r, 'Session'), grade: rv(r, 'Grade'),
+                    district: rv(r, 'District'), thana: rv(r, 'Thana'),
+                    union: rv(r, 'Union'), village: rv(r, 'Village')
+                };
+                Object.keys(map).forEach(k => { if (map[k]) $(FIELDS[k]).value = map[k]; });
+                $(FIELDS.name).focus();
+
+                $('fNote').value = ('তালিকায় যোগ: ' + (r.message || 'আবেদনকারীর দেওয়া তথ্য')).slice(0, 200);
+                $('noteHint').textContent = 'আবেদনকারী: ' + (r.senderName || '—') +
+                    ' (' + (r.senderPhone || '—') + ') · নতুন এন্ট্রি — মিলিয়ে দেখে সংরক্ষণ করুন';
+
+                toast('আবেদনের তথ্য দিয়ে নতুন ফর্ম ভরা হয়েছে — মিলিয়ে দেখে সংরক্ষণ করুন।');
+                $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
 
             // অন্য তালিকার আবেদন হলে আগে সেই তালিকায় যাই
             if (r.coll && r.coll !== coll && COLLS[r.coll]) {
@@ -643,7 +692,11 @@
                         '<b>' + esc(r.recName || 'নামহীন') + '</b>' +
                         '<span class="req-tag">' + esc((COLLS[r.coll] || {}).label || r.coll || '') + '</span>' +
                     '</div>' +
-                    (r.field ? '<div class="req-msg"><b>' + esc(FIELD_LABELS[r.field] || r.field) +
+                    (r.field === 'new'
+                        ? '<div class="req-msg"><b>➕ নতুন তথ্য:</b> ' + esc(addSummary(r) || '—') +
+                          (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
+                          '</div>'
+                        : r.field ? '<div class="req-msg"><b>' + esc(FIELD_LABELS[r.field] || r.field) +
                         ':</b> ' + esc(r.newValue || '—') +
                         (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
                         '</div>' : '<div class="req-msg">' + esc(r.message || '') + '</div>') +
