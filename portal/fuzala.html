@@ -138,11 +138,13 @@
                     </div>
                     <div class="form-group" id="grpSession">
                         <label>শিক্ষাবর্ষ</label>
-                        <input type="text" id="fSession" placeholder="যেমন: ২০২৬-২৭">
+                        <select id="fSession"></select>
+                        <input type="text" id="fSessionOther" placeholder="নতুন শিক্ষাবর্ষ লিখুন, যেমন: 2028-29" style="display:none;margin-top:6px;">
                     </div>
                     <div class="form-group" id="grpGrade">
                         <label>দাওরা / ইফতা</label>
-                        <input type="text" id="fGrade" placeholder="যেমন: ইফতা / দাওরা">
+                        <select id="fGrade"></select>
+                        <input type="text" id="fGradeOther" placeholder="নিজে লিখুন" style="display:none;margin-top:6px;">
                     </div>
                     <div class="form-group" id="grpMuhatamim" style="display:none;">
                         <label>মুহাতামিম</label>
@@ -373,6 +375,7 @@
                 rows = await restAll(coll);
                 sortRows(rows);
                 applyCollUI();
+                refreshCombos();
                 $('totalCount').textContent = toBengaliNumber(rows.length);
                 listExpanded = false;
                 renderTable();
@@ -524,11 +527,88 @@
             }
         }
 
+        /* ── শিক্ষাবর্ষ ও দাওরা/ইফতা — ড্রপডাউন ───────────────── */
+        /* পুরোনো এন্ট্রির মান ড্রপডাউনে না থাকলেও হারায় না; “অন্য” বেছে
+           নিজে লেখা যায়, আর সম্পাদনার সময় পুরোনো মান নিজেই যোগ হয়। */
+        const COMBO_OTHER = '__other__';
+        const GRADE_CHOICES = ['ইফতা', 'দাওরা', 'মিযান', 'হিফজ'];
+
+        function sessionYears() {
+            const out = [];
+            const end = new Date().getFullYear() + 1;
+            for (let y = end; y >= 2006; y--) {
+                out.push(y + '-' + String((y + 1) % 100).padStart(2, '0'));
+            }
+            return out;
+        }
+
+        function comboBuild(selId, otherId, choices) {
+            const sel = $(selId);
+            sel.innerHTML = '<option value="">— বেছে নিন —</option>' +
+                choices.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('') +
+                '<option value="' + COMBO_OTHER + '">➕ অন্য (নিজে লিখুন)…</option>';
+            if (!sel._wired) {
+                sel._wired = true;
+                sel.addEventListener('change', () => {
+                    const oth = $(otherId);
+                    const isOther = sel.value === COMBO_OTHER;
+                    oth.style.display = isOther ? '' : 'none';
+                    if (isOther) { oth.focus(); } else { oth.value = ''; }
+                });
+            }
+        }
+
+        function initCombos() {
+            comboBuild('fSession', 'fSessionOther', sessionYears());
+            comboBuild('fGrade', 'fGradeOther', GRADE_CHOICES);
+        }
+
+        /* তালিকায় থাকা পুরোনো মানও ড্রপডাউনে যোগ করি */
+        function comboAdd(selId, values) {
+            const sel = $(selId);
+            const last = sel.lastElementChild;
+            values.forEach(v => {
+                if (!v || [...sel.options].some(o => o.value === v)) return;
+                const o = document.createElement('option');
+                o.value = v;
+                o.textContent = v;
+                sel.insertBefore(o, last);
+            });
+        }
+
+        function refreshCombos() {
+            const pick = k => [...new Set(rows.map(r => String(r[k] || '').trim()))];
+            comboAdd('fSession', pick('session'));
+            comboAdd('fGrade', pick('grade'));
+        }
+
+        function setCombo(selId, otherId, value) {
+            const sel = $(selId), oth = $(otherId);
+            value = String(value || '').trim();
+            oth.value = '';
+            oth.style.display = 'none';
+            if (!value) { sel.value = ''; return; }
+            comboAdd(selId, [value]);
+            sel.value = value;
+        }
+
+        function getCombo(selId, otherId) {
+            const sel = $(selId);
+            return sel.value === COMBO_OTHER ? val(otherId) : val(selId);
+        }
+
+        function setField(k, v) {
+            if (k === 'session' || k === 'grade') setCombo(FIELDS[k], FIELDS[k] + 'Other', v);
+            else $(FIELDS[k]).value = v || '';
+        }
+
         /* ── ফর্ম ─────────────────────────────────────────────── */
         function resetForm() {
             applyCollUI();
             editingId = null;
             Object.keys(FIELDS).forEach(k => { $(FIELDS[k]).value = ''; });
+            setCombo('fSession', 'fSessionOther', '');
+            setCombo('fGrade', 'fGradeOther', '');
             $('fNote').value = '';
             $('formTitle').textContent = '➕ নতুন এন্ট্রি যোগ করুন (' + COLLS[coll].label + ')';
             $('saveBtn').textContent = '💾 সংরক্ষণ করুন';
@@ -542,7 +622,7 @@
             if (!r) return;
 
             editingId = id;
-            Object.keys(FIELDS).forEach(k => { $(FIELDS[k]).value = r[k] || ''; });
+            Object.keys(FIELDS).forEach(k => setField(k, r[k]));
             $('fNote').value = '';
             $('formTitle').textContent = '✏️ সম্পাদনা: ' + (r.name || '');
             $('saveBtn').textContent = '💾 পরিবর্তন সংরক্ষণ করুন';
@@ -585,6 +665,8 @@
 
             const data = {};
             Object.keys(FIELDS).forEach(k => { data[k] = val(FIELDS[k]); });
+            data.session = getCombo('fSession', 'fSessionOther');
+            data.grade = getCombo('fGrade', 'fGradeOther');
             data.phone = phones.join(', ');
             if (coll !== 'madrasa') { delete data.muhatamim; delete data.students; }
 
@@ -733,7 +815,7 @@
                     district: rv(r, 'District'), thana: rv(r, 'Thana'),
                     union: rv(r, 'Union'), village: rv(r, 'Village')
                 };
-                Object.keys(map).forEach(k => { if (map[k]) $(FIELDS[k]).value = map[k]; });
+                Object.keys(map).forEach(k => { if (map[k]) setField(k, map[k]); });
                 $(FIELDS.name).focus();
 
                 $('fNote').value = ('তালিকায় যোগ: ' + (r.message || 'আবেদনকারীর দেওয়া তথ্য')).slice(0, 200);
@@ -784,11 +866,11 @@
                     const inputId = FIELDS[k];
                     const v = String(ch[k] || '').trim();
                     if (!inputId || !v) return;
-                    $(inputId).value = v;
+                    setField(k, v);
                     changed.push(FIELD_LABELS[k] || k);
                 });
             } else if (FIELDS[r.field]) {
-                $(FIELDS[r.field]).value = r.newValue || '';
+                setField(r.field, r.newValue || '');
                 changed.push(FIELD_LABELS[r.field] || r.field);
             }
 
@@ -886,7 +968,7 @@
             loadList();
         });
 
-        onStaffReady(() => { loadList(); loadRequests(); });
+        onStaffReady(() => { initCombos(); loadList(); loadRequests(); });
     </script>
 </body>
 </html>
