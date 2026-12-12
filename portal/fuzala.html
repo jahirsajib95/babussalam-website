@@ -101,7 +101,7 @@
                             <th>নাম</th>
                             <th>পিতা</th>
                             <th>ফোন</th>
-                            <th>শিক্ষাবর্ষ</th>
+                            <th id="thInfo">শিক্ষাবর্ষ / ইফতা</th>
                             <th>জেলা / থানা</th>
                             <th style="text-align:center;">মন্তব্য</th>
                             <th style="text-align:center;">অ্যাকশন</th>
@@ -134,15 +134,23 @@
                     </div>
                     <div class="form-group">
                         <label>ফোন</label>
-                        <input type="tel" id="fPhone" placeholder="যেমন: 01712345678" inputmode="numeric">
+                        <input type="tel" id="fPhone" placeholder="দুই নম্বর হলে কমা দিয়ে: 01712345678, 01812345678" inputmode="tel">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" id="grpSession">
                         <label>শিক্ষাবর্ষ</label>
                         <input type="text" id="fSession" placeholder="যেমন: ২০২৬-২৭">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" id="grpGrade">
                         <label>দাওরা / ইফতা</label>
-                        <input type="text" id="fGrade" placeholder="যেমন: দাওরায়ে হাদিস">
+                        <input type="text" id="fGrade" placeholder="যেমন: ইফতা / দাওরা">
+                    </div>
+                    <div class="form-group" id="grpMuhatamim" style="display:none;">
+                        <label>মুহাতামিম</label>
+                        <input type="text" id="fMuhatamim" placeholder="মুহাতামিমের নাম">
+                    </div>
+                    <div class="form-group" id="grpStudents" style="display:none;">
+                        <label>ছাত্র সংখ্যা</label>
+                        <input type="text" id="fStudents" placeholder="যেমন: ১২০">
                     </div>
                     <div class="form-group">
                         <label>জেলা</label>
@@ -237,7 +245,8 @@
         const FIELDS = {
             name: 'fName', father: 'fFather', phone: 'fPhone', session: 'fSession',
             grade: 'fGrade', district: 'fDistrict', thana: 'fThana',
-            union: 'fUnion', village: 'fVillage'
+            union: 'fUnion', village: 'fVillage',
+            muhatamim: 'fMuhatamim', students: 'fStudents'
         };
 
         const LIST_LIMIT = 20;
@@ -359,7 +368,8 @@
 
             try {
                 rows = await restAll(coll);
-                rows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
+                sortRows(rows);
+                applyCollUI();
                 $('totalCount').textContent = toBengaliNumber(rows.length);
                 listExpanded = false;
                 renderTable();
@@ -376,6 +386,38 @@
             } finally {
                 loading = false;
             }
+        }
+
+        /* ইফতা ফুজালা সবার আগে, দাওরায়ে হাদিসেরা তার পরে, তারপর বাকিরা */
+        const gradeRank = g => {
+            const s = String(g || '');
+            if (/ইফতা/.test(s)) return 0;
+            if (/দাওরা/.test(s)) return 1;
+            return 2;
+        };
+
+        function sortRows(list) {
+            return list.sort((a, b) =>
+                (gradeRank(a.grade) - gradeRank(b.grade)) ||
+                String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
+        }
+
+        /* শাখা মাদ্রাসায় শিক্ষাবর্ষ/দাওরা নেই — মুহাতামিম ও ছাত্র সংখ্যা */
+        function applyCollUI() {
+            const isMadrasa = coll === 'madrasa';
+            $('grpSession').style.display = isMadrasa ? 'none' : '';
+            $('grpGrade').style.display = isMadrasa ? 'none' : '';
+            $('grpMuhatamim').style.display = isMadrasa ? '' : 'none';
+            $('grpStudents').style.display = isMadrasa ? '' : 'none';
+            $('thInfo').textContent = isMadrasa ? 'মুহাতামিম / ছাত্র' : 'শিক্ষাবর্ষ / ইফতা';
+        }
+
+        function infoCell(r) {
+            if (coll === 'madrasa') {
+                return [r.muhatamim ? 'মুহাতামিম: ' + r.muhatamim : '',
+                        r.students ? 'ছাত্র: ' + r.students : ''].filter(Boolean).join(' · ') || '—';
+            }
+            return [r.session, r.grade].filter(Boolean).join(' · ') || '—';
         }
 
         function notesOf(r) {
@@ -408,7 +450,7 @@
                     '<td><b>' + esc(r.name || 'নামহীন') + '</b></td>' +
                     '<td>' + esc(r.father || '—') + '</td>' +
                     '<td>' + esc(r.phone || '—') + '</td>' +
-                    '<td>' + esc(r.session || '—') + '</td>' +
+                    '<td>' + esc(infoCell(r)) + '</td>' +
                     '<td>' + esc([r.district, r.thana].filter(Boolean).join(' / ') || '—') + '</td>' +
                     '<td style="text-align:center;">' + (n ? '💬 ' + toBengaliNumber(n) : '—') + '</td>' +
                     '<td style="text-align:center;white-space:nowrap;">' +
@@ -446,7 +488,8 @@
            লেখা হয়, তাই আর scripts/fuzala_export.py চালাতে হয় না। */
         const SNAP_COLL = 'fuzala_public';
         const PUB_FIELDS = ['name', 'father', 'phone', 'session', 'grade',
-                            'district', 'thana', 'union', 'village'];
+                            'district', 'thana', 'union', 'village',
+                            'muhatamim', 'students'];
         const SNAP_MAX = 900000;   // ফায়ারবেসে এক ডকুমেন্টের সীমা ১ MiB
 
         async function publishPublic(manual) {
@@ -480,6 +523,7 @@
 
         /* ── ফর্ম ─────────────────────────────────────────────── */
         function resetForm() {
+            applyCollUI();
             editingId = null;
             Object.keys(FIELDS).forEach(k => { $(FIELDS[k]).value = ''; });
             $('fNote').value = '';
@@ -517,18 +561,19 @@
             $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
+        /* এক ঘরে এক বা দুটি নম্বর থাকতে পারে — কমা/স্পেস/স্ল্যাশ দিয়ে আলাদা */
         function cleanPhone() {
-            const raw = val('fPhone').replace(/[^\d+]/g, '');
-            return raw;
+            return val('fPhone').split(/[^\d]+/).filter(Boolean);
         }
 
         async function saveEntry() {
             const name = val('fName');
             if (name.length < 3) { toast('নাম লিখতে হবে (কমপক্ষে ৩ অক্ষর)।', true); $('fName').focus(); return; }
 
-            const phone = cleanPhone();
-            if (phone && !/^01[3-9]\d{8}$/.test(phone)) {
-                toast('ফোন নম্বর ১১ ডিজিটের হতে হবে (যেমন: 01712345678)।', true);
+            const phones = cleanPhone();
+            const badPhone = phones.find(p => p.length < 10 || p.length > 12);
+            if (badPhone) {
+                toast('ফোন নম্বর ১১ ডিজিটের হতে হবে (যেমন: 01712345678)। একাধিক হলে কমা দিয়ে লিখুন।', true);
                 $('fPhone').focus();
                 return;
             }
@@ -537,7 +582,8 @@
 
             const data = {};
             Object.keys(FIELDS).forEach(k => { data[k] = val(FIELDS[k]); });
-            data.phone = phone;
+            data.phone = phones.join(', ');
+            if (coll !== 'madrasa') { delete data.muhatamim; delete data.students; }
 
             const note = val('fNote');
             if (note) {
@@ -601,6 +647,7 @@
             name: 'নাম', father: 'পিতা', phone: 'ফোন', session: 'শিক্ষাবর্ষ',
             grade: 'দাওরা / ইফতা', district: 'জেলা', thana: 'থানা',
             union: 'ইউনিয়ন', village: 'গ্রাম', other: 'অন্য কিছু',
+            muhatamim: 'মুহাতামিম', students: 'ছাত্র সংখ্যা',
             new: 'নতুন তথ্য'
         };
 
@@ -618,6 +665,40 @@
                 ['থানা', rv(r, 'Thana')],
                 ['জেলা', rv(r, 'District')]
             ].filter(x => x[1]).map(x => x[0] + ': ' + x[1]).join(' | ');
+        }
+
+        // আবেদনে বদলাতে চাওয়া সব ঘর একসাথে দেখাই
+        function reqChanges(r) {
+            const ch = r.changes;
+            if (!ch || typeof ch !== 'object') return null;
+            const keys = Object.keys(ch).filter(k => String(ch[k] || '').trim());
+            if (!keys.length) return null;
+            return {
+                count: keys.length,
+                text: keys.map(k => (FIELD_LABELS[k] || k) + ': ' + ch[k]).join(' | ')
+            };
+        }
+
+        function reqBody(r) {
+            if (r.field === 'new') {
+                return '<div class="req-msg"><b>➕ নতুন তথ্য:</b> ' + esc(addSummary(r) || '—') +
+                    (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
+                    '</div>';
+            }
+            const multi = reqChanges(r);
+            if (multi) {
+                return '<div class="req-msg"><b>✏️ ' + toBengaliNumber(multi.count) + 'টি তথ্য বদলাতে চেয়েছেন:</b><br>' +
+                    esc(multi.text) +
+                    (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
+                    '</div>';
+            }
+            if (r.field && r.field !== 'multi') {
+                return '<div class="req-msg"><b>' + esc(FIELD_LABELS[r.field] || r.field) +
+                    ':</b> ' + esc(r.newValue || '—') +
+                    (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
+                    '</div>';
+            }
+            return '<div class="req-msg">' + esc(r.message || '') + '</div>';
         }
 
         function nrmText(s) {
@@ -692,19 +773,29 @@
 
             editEntry(target.id);
 
-            const inputId = FIELDS[r.field];
-            if (inputId) {
-                $(inputId).value = r.newValue || '';
-                $(inputId).focus();
+            // আবেদনে একাধিক ঘর থাকলে সবগুলোই ফর্মে বসাই
+            const ch = (r.changes && typeof r.changes === 'object') ? r.changes : null;
+            const changed = [];
+            if (ch) {
+                Object.keys(ch).forEach(k => {
+                    const inputId = FIELDS[k];
+                    const v = String(ch[k] || '').trim();
+                    if (!inputId || !v) return;
+                    $(inputId).value = v;
+                    changed.push(FIELD_LABELS[k] || k);
+                });
+            } else if (FIELDS[r.field]) {
+                $(FIELDS[r.field]).value = r.newValue || '';
+                changed.push(FIELD_LABELS[r.field] || r.field);
             }
 
             const note = r.message
                 ? 'আবেদন অনুযায়ী: ' + r.message
-                : 'আবেদন অনুযায়ী ' + (FIELD_LABELS[r.field] || 'তথ্য') + ' ঠিক করা হলো';
+                : 'আবেদন অনুযায়ী ' + (changed.join(', ') || 'তথ্য') + ' ঠিক করা হলো';
             $('fNote').value = note.slice(0, 200);
             $('noteHint').textContent = 'আবেদনকারী: ' + (r.senderName || '—') +
                 ' (' + (r.senderPhone || '—') + ')' +
-                (inputId ? ' · ' + (FIELD_LABELS[r.field] || '') + ' ঘরে নতুন তথ্য বসানো হয়েছে' : '');
+                (changed.length ? ' · ' + changed.join(', ') + ' ঘরে আবেদনের তথ্য বসানো হয়েছে' : '');
 
             toast('আবেদনের তথ্য দিয়ে ফর্ম ভরা হয়েছে — মিলিয়ে দেখে সংরক্ষণ করুন।');
             $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -736,14 +827,7 @@
                         '<b>' + esc(r.recName || 'নামহীন') + '</b>' +
                         '<span class="req-tag">' + esc((COLLS[r.coll] || {}).label || r.coll || '') + '</span>' +
                     '</div>' +
-                    (r.field === 'new'
-                        ? '<div class="req-msg"><b>➕ নতুন তথ্য:</b> ' + esc(addSummary(r) || '—') +
-                          (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
-                          '</div>'
-                        : r.field ? '<div class="req-msg"><b>' + esc(FIELD_LABELS[r.field] || r.field) +
-                        ':</b> ' + esc(r.newValue || '—') +
-                        (r.message ? '<br><span class="req-meta">' + esc(r.message) + '</span>' : '') +
-                        '</div>' : '<div class="req-msg">' + esc(r.message || '') + '</div>') +
+                    reqBody(r) +
                     '<div class="req-meta">' +
                         (r.recPhone ? 'তালিকার ফোন: ' + esc(r.recPhone) + ' · ' : '') +
                         (r.recAddress ? esc(r.recAddress) + ' · ' : '') +
@@ -795,6 +879,7 @@
             $('listSearch').value = '';
             $('totalCount').textContent = '০';
             resetForm();
+            applyCollUI();
             loadList();
         });
 

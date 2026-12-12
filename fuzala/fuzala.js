@@ -13,6 +13,16 @@
 
     var COLL = document.body.getAttribute('data-coll') || 'fuzala';
     var TITLE = (document.querySelector('.fz-hero h1') || {}).textContent || 'তালিকা';
+    var IS_MADRASA = COLL === 'madrasa';
+
+    // সংশোধনের আবেদনে কোন কোন ঘর বদলানো যাবে
+    var FIX_FIELDS = IS_MADRASA
+        ? [['name', 'নাম'], ['father', 'পিতা'], ['phone', 'ফোন'],
+           ['muhatamim', 'মুহাতামিম'], ['students', 'ছাত্র সংখ্যা'],
+           ['district', 'জেলা'], ['thana', 'থানা'], ['union', 'ইউনিয়ন'], ['village', 'গ্রাম']]
+        : [['name', 'নাম'], ['father', 'পিতা'], ['phone', 'ফোন'],
+           ['session', 'শিক্ষাবর্ষ'], ['grade', 'দাওরা / ইফতা'],
+           ['district', 'জেলা'], ['thana', 'থানা'], ['union', 'ইউনিয়ন'], ['village', 'গ্রাম']];
 
     var els = {
         search: document.getElementById('fzSearch'),
@@ -60,6 +70,36 @@
 
     function digitsOf(s) {
         return String(s || '').replace(/[০-৯]/g, function (d) { return String('০১২৩৪৫৬৭৮৯'.indexOf(d)); });
+    }
+
+    // ইফতা ফুজালা আগে, দাওরায়ে হাদিসেরা পরে, তারপর বাকিরা
+    function gradeRank(g) {
+        var s = nz(g);
+        if (s.indexOf('ইফতা') !== -1) return 0;
+        if (s.indexOf('দাওরা') !== -1) return 1;
+        return 2;
+    }
+
+    // ছাত্র সংখ্যার ইংরেজি অঙ্ককেও বাংলায় দেখাই
+    function bengaliNum(s) {
+        var t = String(s == null ? '' : s).trim();
+        if (!t) return '';
+        return /^\d+$/.test(t) ? toBengaliNumber(t) : t;
+    }
+
+    // এক জনের একাধিক নম্বর কমা দিয়ে লেখা থাকে — আলাদা করি
+    function phoneList(p) {
+        return String(p || '').split(/[,;/]+/)
+            .map(function (s) { return s.trim(); })
+            .filter(Boolean);
+    }
+
+    function phoneCell(p) {
+        var list = phoneList(p);
+        if (!list.length) return '<span class="fz-empty">—</span>';
+        return '<div class="fz-tels">' + list.map(function (x) {
+            return '<a class="fz-tel" href="' + telHref(x) + '">' + fmtPhone(x) + '</a>';
+        }).join('') + '</div>';
     }
 
     /* ---------------- ডেটা ---------------- */
@@ -123,12 +163,14 @@
                     phone: v.phone || '',
                     session: v.session || '',
                     grade: v.grade || '',
+                    muhatamim: v.muhatamim || '',
+                    students: v.students || '',
                     district: v.district || '',
                     thana: v.thana || '',
                     union: v.union || '',
                     village: v.village || '',
                     hay: nz([v.name, v.father, v.phone, v.village, v.union, v.thana, v.district,
-                             v.session, v.grade].join(' ')),
+                             v.session, v.grade, v.muhatamim, v.students].join(' ')),
                     phoneDigits: digitsOf(v.phone)
                 };
             });
@@ -194,7 +236,9 @@
             return true;
         });
 
-        state.rows.sort(function (a, b) { return sortBn(a.name, b.name); });
+        state.rows.sort(function (a, b) {
+            return (gradeRank(a.grade) - gradeRank(b.grade)) || sortBn(a.name, b.name);
+        });
         render();
     }
 
@@ -226,14 +270,17 @@
         }
 
         els.body.innerHTML = pageRows.map(function (r, idxOf) {
+            var info = IS_MADRASA
+                ? '<td data-label="মুহাতামিম">' + (r.muhatamim ? esc(r.muhatamim) : '<span class="fz-empty">—</span>') + '</td>' +
+                  '<td data-label="ছাত্র সংখ্যা">' + (r.students ? esc(bengaliNum(r.students)) : '<span class="fz-empty">—</span>') + '</td>'
+                : '<td data-label="শিক্ষাবর্ষ">' + (r.session ? esc(r.session) : '<span class="fz-empty">—</span>') + '</td>' +
+                  '<td data-label="দাওরা/ইফতা">' + (r.grade ? esc(r.grade) : '<span class="fz-empty">—</span>') + '</td>';
+
             return '<tr>' +
                 '<td data-label="নাম"><div class="fz-name">' + esc(r.name) + '</div>' +
                     (r.father ? '<div class="fz-num">পিতা: ' + esc(r.father) + '</div>' : '') + '</td>' +
-                '<td data-label="ফোন">' + (r.phone
-                    ? '<a class="fz-tel" href="' + telHref(r.phone) + '">' + fmtPhone(r.phone) + '</a>'
-                    : '<span class="fz-empty">—</span>') + '</td>' +
-                '<td data-label="শিক্ষাবর্ষ">' + (r.session ? esc(r.session) : '<span class="fz-empty">—</span>') + '</td>' +
-                '<td data-label="দাওরা/ইফতা">' + (r.grade ? esc(r.grade) : '<span class="fz-empty">—</span>') + '</td>' +
+                '<td data-label="ফোন">' + phoneCell(r.phone) + '</td>' +
+                info +
                 '<td class="fz-addr" data-label="ঠিকানা">' + (addressOf(r) ? esc(addressOf(r)) : '<span class="fz-empty">—</span>') + '</td>' +
                 '<td class="fz-fix" data-label="সংশোধন">' +
                     '<button type="button" class="fz-report" data-idx="' + (start + idxOf) + '">✏️ সংশোধন</button>' +
@@ -297,14 +344,18 @@
 
         var rows = state.rows.map(function (r, i) {
             return '<tr><td>' + toBengaliNumber(i + 1) + '</td><td>' + esc(r.name) + '</td>' +
-                '<td>' + esc(r.father) + '</td><td>' + esc(r.phone) + '</td>' +
-                '<td>' + esc(r.session) + '</td><td>' + esc(r.grade) + '</td>' +
+                '<td>' + esc(r.father) + '</td><td>' + esc(phoneList(r.phone).join(' / ')) + '</td>' +
+                (IS_MADRASA
+                    ? '<td>' + esc(r.muhatamim) + '</td><td>' + esc(bengaliNum(r.students)) + '</td>'
+                    : '<td>' + esc(r.session) + '</td><td>' + esc(r.grade) + '</td>') +
                 '<td>' + esc(addressOf(r)) + '</td></tr>';
         }).join('');
 
         els.printArea.innerHTML = head +
             '<table><thead><tr><th>ক্রম</th><th>নাম</th><th>পিতা</th><th>ফোন</th>' +
-            '<th>শিক্ষাবর্ষ</th><th>দাওরা/ইফতা</th><th>ঠিকানা</th></tr></thead><tbody>' +
+            (IS_MADRASA ? '<th>মুহাতামিম</th><th>ছাত্র সংখ্যা</th>'
+                        : '<th>শিক্ষাবর্ষ</th><th>দাওরা/ইফতা</th>') +
+            '<th>ঠিকানা</th></tr></thead><tbody>' +
             rows + '</tbody></table>';
 
         window.print();
@@ -332,22 +383,8 @@
                 '<p class="fzr-sub" id="fzrSub">তালিকায় তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।</p>' +
                 '<div class="fzr-rec" id="fzrRec"></div>' +
                 '<div id="fzrFixBox">' +
-                    '<label for="fzrField">কোন তথ্যটি ভুল? *</label>' +
-                    '<select id="fzrField">' +
-                        '<option value="">— বেছে নিন —</option>' +
-                        '<option value="name">নাম</option>' +
-                        '<option value="father">পিতা</option>' +
-                        '<option value="phone">ফোন</option>' +
-                        '<option value="session">শিক্ষাবর্ষ</option>' +
-                        '<option value="grade">দাওরা / ইফতা</option>' +
-                        '<option value="district">জেলা</option>' +
-                        '<option value="thana">থানা</option>' +
-                        '<option value="union">ইউনিয়ন</option>' +
-                        '<option value="village">গ্রাম</option>' +
-                        '<option value="other">অন্য কিছু</option>' +
-                    '</select>' +
-                    '<label for="fzrNew">সঠিক তথ্য *</label>' +
-                    '<input type="text" id="fzrNew" maxlength="120" placeholder="যেমন: 01812345678">' +
+                    '<p class="fzr-hint">যেটি ভুল সেটি ঠিক করুন। একসাথে কয়েকটি তথ্যও বদলাতে পারেন। যেগুলো ঠিক আছে, সেগুলো হাতে লাগবে না।</p>' +
+                    '<div id="fzrFixFields"></div>' +
                 '</div>' +
                 '<div id="fzrAddBox" style="display:none">' +
                     '<label for="fzrXName">নাম *</label>' +
@@ -418,11 +455,11 @@
             : '✏️ তথ্য সংশোধনের আবেদন';
         document.getElementById('fzrSub').textContent = add
             ? 'যার তথ্য তালিকায় নেই, তাঁর তথ্য নিচে লিখে জানান। কর্মকর্তা যাচাই করে যোগ করবেন।'
-            : 'তালিকায় তথ্যে ভুল থাকলে নিচে লিখে জানান। কর্মকর্তা যাচাই করে সংশোধন করবেন।';
+            : 'যে তথ্যে ভুল আছে সেটি ঠিক করে লিখুন। একসাথে কয়েকটি তথ্যও বদলাতে পারেন। কর্মকর্তা যাচাই করে সংশোধন করবেন।';
     }
 
     function clearFields() {
-        ['fzrField', 'fzrNew', 'fzrMsg', 'fzrName', 'fzrPhone', 'fzrTrap',
+        ['fzrMsg', 'fzrName', 'fzrPhone', 'fzrTrap',
          'fzrXName', 'fzrXFather', 'fzrXPhone', 'fzrXSession', 'fzrXGrade',
          'fzrXDistrict', 'fzrXThana', 'fzrXUnion', 'fzrXVillage'
         ].forEach(function (id) {
@@ -462,6 +499,14 @@
             (addressOf(r) ? '<span>' + esc(addressOf(r)) + '</span>' : '');
 
         clearFields();
+
+        // প্রতিটি ঘরে এখনকার তথ্য বসানো থাকে — যে ঘর বদলাবেন শুধু সেই ঘরই পরিবর্তন ধরা হবে
+        var box = document.getElementById('fzrFixFields');
+        box.innerHTML = FIX_FIELDS.map(function (f) {
+            return '<label for="fzrE_' + f[0] + '">' + f[1] + '</label>' +
+                '<input type="text" class="fzr-edit" id="fzrE_' + f[0] + '" data-f="' + f[0] +
+                '" maxlength="120" value="' + esc(r[f[0]] || '') + '">';
+        }).join('');
 
         modal().classList.add('is-on');
         document.body.classList.add('fzr-lock');
@@ -556,8 +601,6 @@
         if (reportMode === 'add') { sendAdd(); return; }
         if (!reportRec) return;
 
-        var field = document.getElementById('fzrField').value;
-        var newValue = (document.getElementById('fzrNew').value || '').trim();
         var msg = (document.getElementById('fzrMsg').value || '').trim();
         var name = (document.getElementById('fzrName').value || '').trim();
         var phone = digitsOf(document.getElementById('fzrPhone').value).replace(/\D/g, '');
@@ -565,27 +608,47 @@
 
         if (document.getElementById('fzrTrap').value) return; // বট
 
-        if (!field) { setStatus('কোন তথ্যটি ভুল, তা বেছে নিন।', true); return; }
-        if (!newValue) { setStatus('সঠিক তথ্যটি লিখুন।', true); return; }
-        if (field === 'phone' && !/^(01[3-9]\d{8})(,\s*01[3-9]\d{8})*$/.test(newValue)) {
-            setStatus('সঠিক মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
+        // যে ঘরগুলো বদলানো হয়েছে (আগের তথ্যের সাথে না মিললে) শুধু সেগুলোই পাঠাই
+        var changes = {};
+        FIX_FIELDS.forEach(function (f) {
+            var el = document.getElementById('fzrE_' + f[0]);
+            if (!el) return;
+            var nv = String(el.value || '').trim();
+            var ov = String(reportRec[f[0]] || '').trim();
+            if (nv !== ov) changes[f[0]] = nv;
+        });
+
+        var keys = Object.keys(changes);
+        if (!keys.length) {
+            if (msg.length < 5) {
+                setStatus('যে তথ্যটি বদলাতে চান সেটি ঠিক করে লিখুন বা নিচে বিস্তারিত লিখুন।', true);
+                return;
+            }
+            changes.other = msg;
+            keys = ['other'];
+        }
+
+        if (changes.name !== undefined && changes.name.length < 2) {
+            setStatus('নাম কমপক্ষে ২ অক্ষরের হতে হবে।', true);
             return;
         }
-        if (field === 'other' && newValue.length < 5) {
-            setStatus('কী সংশোধন করতে হবে তা লিখুন (কমপক্ষে ৫ অক্ষর)।', true);
-            return;
+
+        if (changes.phone) {
+            var parts = String(changes.phone).split(/[^\d]+/).filter(Boolean);
+            var bad = parts.find(function (p) { return p.length < 10 || p.length > 12; });
+            if (bad) {
+                setStatus('সঠিক মোবাইল নম্বর লিখুন (যেমন: 01712345678)। একাধিক হলে কমা দিয়ে লিখুন।', true);
+                return;
+            }
+            changes.phone = parts.join(', ');
         }
+
         if (!/^01[3-9]\d{8}$/.test(phone)) {
             setStatus('আপনার ১১ ডিজিটের মোবাইল নম্বর লিখুন (যেমন: 01712345678)।', true);
             return;
         }
 
-        var last = 0;
-        try { last = Number(localStorage.getItem('fzrLast') || 0); } catch (e) {}
-        if (last && Date.now() - last < 60000) {
-            setStatus('এক মিনিট পর আবার আবেদন পাঠাতে পারবেন।', true);
-            return;
-        }
+        if (rateLimited()) return;
 
         if (typeof db === 'undefined' || !db) {
             setStatus('আবেদন পাঠানো যাচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।', true);
@@ -600,8 +663,9 @@
             recName: reportRec.name || '',
             recPhone: reportRec.phone || '',
             recAddress: addressOf(reportRec),
-            field: field,
-            newValue: newValue,
+            field: keys.length > 1 ? 'multi' : keys[0],
+            newValue: (String(changes[keys[0]] || '').trim() || '—'),
+            changes: changes,
             message: msg,
             senderName: name,
             senderPhone: phone,
@@ -610,8 +674,7 @@
         }).then(function () {
             try { localStorage.setItem('fzrLast', String(Date.now())); } catch (e) {}
             document.getElementById('fzrRec').innerHTML = '';
-            document.getElementById('fzrField').value = '';
-            document.getElementById('fzrNew').value = '';
+            document.getElementById('fzrFixFields').innerHTML = '';
             document.getElementById('fzrMsg').value = '';
             document.getElementById('fzrName').value = '';
             document.getElementById('fzrPhone').value = '';
@@ -629,6 +692,11 @@
     }
 
     /* ---------------- ইভেন্ট ---------------- */
+
+    // শাখা মাদ্রাসার শিক্ষাবর্ষ ফিল্টার লাগে না
+    if (IS_MADRASA && els.session && els.session.parentNode) {
+        els.session.parentNode.style.display = 'none';
+    }
 
     var searchTimer = null;
     els.search.addEventListener('input', function () {

@@ -121,16 +121,34 @@ service cloud.firestore {
     // নতুন 'pending' আবেদন, নির্দিষ্ট ফিল্ড দিয়ে। পড়া/নিষ্পত্তি শুধু
     // কর্মকর্তারা (portal/fuzala.html)।
     match /fuzala_corrections/{id} {
+      // একসাথে কয়েকটি ঘরের সংশোধনী: changes ম্যাপের প্রতিটি মান ছোট লেখা হতে হবে
+      function chgOk(m, k) {
+        return !m.keys().hasAny([k]) || (m[k] is string && m[k].size() <= 120);
+      }
+
+      function changesOk(m) {
+        return m.size() <= 12
+          && m.keys().hasOnly(['name', 'father', 'phone', 'session', 'grade',
+               'district', 'thana', 'union', 'village', 'muhatamim', 'students', 'other'])
+          && chgOk(m, 'name') && chgOk(m, 'father') && chgOk(m, 'phone')
+          && chgOk(m, 'session') && chgOk(m, 'grade') && chgOk(m, 'district')
+          && chgOk(m, 'thana') && chgOk(m, 'union') && chgOk(m, 'village')
+          && chgOk(m, 'muhatamim') && chgOk(m, 'students') && chgOk(m, 'other');
+      }
+
       allow create: if request.resource.data.keys().hasOnly([
              'coll', 'recName', 'recPhone', 'recAddress', 'field', 'newValue',
              'message', 'senderName', 'senderPhone', 'status', 'submittedAt',
+             'changes',
              'xName', 'xFather', 'xPhone', 'xSession', 'xGrade',
              'xDistrict', 'xThana', 'xUnion', 'xVillage'])
+        && changesOk(request.resource.data.get('changes', {}))
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedAt == request.time
         && request.resource.data.coll in ['fuzala', 'sathi', 'kholafa', 'madrasa', 'kafela']
         && request.resource.data.field in ['name', 'father', 'phone', 'session', 'grade',
-             'district', 'thana', 'union', 'village', 'other', 'new']
+             'district', 'thana', 'union', 'village', 'other', 'new', 'multi',
+             'muhatamim', 'students']
         && request.resource.data.newValue is string
         && request.resource.data.newValue.size() >= 1
         && request.resource.data.newValue.size() <= 120

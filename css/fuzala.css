@@ -152,12 +152,17 @@ table.fz-table td {
     line-height: 1.6;
 }
 
-table.fz-table tbody tr:hover { background: #f8fbf9; }
+/* এক সারি আরেক সারির থেকে আলাদা বোঝার জন্য পালা করে হালকা রং */
+table.fz-table tbody tr { background: #fff; }
+table.fz-table tbody tr:nth-child(even) { background: #f4f9f6; }
+table.fz-table tbody tr:hover { background: #eaf4ee; }
 table.fz-table tbody tr:last-child td { border-bottom: none; }
 
 .fz-name { font-weight: 700; color: #14342a; }
 .fz-addr { color: #555; font-size: .88rem; }
 .fz-num { color: #666; font-size: .82rem; }
+
+.fz-tels { display: flex; flex-wrap: wrap; gap: 5px; }
 
 .fz-tel {
     display: inline-block;
@@ -303,6 +308,8 @@ div.fzr-overlay.is-on { display: flex; align-items: flex-start; justify-content:
 }
 
 .fzr-box h3 { margin: 0 0 6px; font-size: 1.1rem; color: #0F5132; }
+.fzr-hint { margin: 0 0 8px; font-size: .82rem; color: #555; line-height: 1.6; }
+.fzr-box input.fzr-edit { margin-bottom: 2px; }
 .fzr-sub { margin: 0 0 12px; font-size: .86rem; color: #555; line-height: 1.6; }
 
 .fzr-rec {
@@ -380,12 +387,25 @@ body.fzr-lock { overflow: hidden; }
 
     table.fz-table thead { display: none; }
 
+    table.fz-table tbody { padding: 9px; box-sizing: border-box; }
+
+    /* ফোনে প্রতিটি মানুষ আলাদা কার্ড — পাশে রঙিন দাগ আর পালা করে হালকা রং */
     table.fz-table tr {
         padding: 11px 13px;
-        border-bottom: 1px solid #eef1f3;
+        margin: 0 0 9px;
+        border: 1px solid #dde8e1;
+        border-right: 4px solid #0F5132;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(15, 81, 50, .07);
     }
 
-    table.fz-table tbody tr:last-child { border-bottom: none; }
+    table.fz-table tbody tr:nth-child(even) {
+        background: #f1f8f3;
+        border-right-color: #c9933b;
+    }
+
+    table.fz-table tbody tr:last-child { margin-bottom: 0; }
 
     table.fz-table td {
         display: flex;
