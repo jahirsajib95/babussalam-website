@@ -64,14 +64,24 @@
 
     /* ---------------- ডেটা ---------------- */
 
+    /* ---------------- ডেটা ফাইল ---------------- */
+    // পাবলিক পেজ Firestore থেকে পড়ে না, সাইটের নিজের JSON ফাইল পড়ে।
+    // কারণ: পুরো তালিকা (হাজারো ডকুমেন্ট) প্রতি ভিজিটে পড়লে ফায়ারবেসের
+    // দৈনিক পড়ার কোটা শেষ হয়ে যায়, তখন পেজে কিছুই আসে না।
+    // ডেটা বদলালে scripts/fuzala_export.py চালিয়ে ফাইল নতুন করতে হবে।
+
+    function loadData() {
+        return fetch('data/' + COLL + '.json', { cache: 'no-store' }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        });
+    }
+
+    /* ---------------- ডেটা ---------------- */
+
     function load() {
-        if (typeof db === 'undefined') {
-            showMsg('ডেটাবেস লোড হয়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।');
-            return;
-        }
-        db.collection(COLL).get().then(function (snap) {
-            state.all = snap.docs.map(function (d) {
-                var v = d.data() || {};
+        loadData().then(function (list) {
+            state.all = list.map(function (v) {
                 return {
                     name: v.name || '',
                     father: v.father || '',

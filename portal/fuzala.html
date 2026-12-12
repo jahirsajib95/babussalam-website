@@ -46,6 +46,10 @@
                 <span>👥 ফুজালা তথ্যভান্ডার</span>
                 <div class="form-actions" style="margin:0;">
                     <button class="btn btn-ghost" onclick="loadList()">🔄 রিফ্রেশ</button>
+                    <p class="hint" style="font-size:.82rem;opacity:.8;margin-top:6px">
+                        এখানে বদলালে পাবলিক পেজে সাথে সাথে দেখা যায় না — পেজগুলো সাইটের নিজের ফাইল থেকে পড়ে।
+                        দেখাতে <code>python scripts/fuzala_export.py --key .tmp/service-account.json</code> চালিয়ে ফাইলগুলো কমিট ও পুশ করুন।
+                    </p>
                     <a class="btn" id="publicLink" href="../fuzala/index.html" target="_blank" rel="noopener">👁️ পাবলিক পেজ</a>
                 </div>
             </div>
@@ -226,6 +230,90 @@
         }
 
         /* ── তালিকা লোড ───────────────────────────────────────── */
+        // নেটওয়ার্কে Firestore SDK-এর লাইভ সংযোগ (WebChannel) আটকে গেলে
+        // কিছুই আসে না। তাই পড়াটা সাধারণ REST (সাধারণ HTTPS) দিয়ে হয় —
+        // ৩০০টি করে পেজে ভাগ করে। লেখা/সম্পাদনা আগের মতোই SDK দিয়ে।
+        const REST_ROOT = 'https://firestore.googleapis.com/v1/projects/' +
+            db.app.options.projectId + '/databases/(default)/documents/';
+        const API_KEY = db.app.options.apiKey || '';
+
+        function restVal(v) {
+            if (!v) return '';
+            if ('stringValue' in v) return v.stringValue;
+            if ('integerValue' in v) return Number(v.integerValue);
+            if ('doubleValue' in v) return v.doubleValue;
+            if ('booleanValue' in v) return v.booleanValue;
+            if ('timestampValue' in v) return v.timestampValue;
+            if ('nullValue' in v) return '';
+            if ('mapValue' in v) return restMap(v.mapValue.fields);
+            if ('arrayValue' in v) return (v.arrayValue.values || []).map(restVal);
+            return '';
+        }
+
+        function restMap(fields) {
+            const out = {};
+            Object.keys(fields || {}).forEach(k => { out[k] = restVal(fields[k]); });
+            return out;
+        }
+
+        async function restAll(collName) {
+            const all = [];
+            let token = '';
+            for (let i = 0; i < 30; i++) {
+                // key ছাড়া চাওয়া গেলে গুগল খুব দ্রুত আটকে দেয় (429), তাই key দেওয়া হয়
+                const url = REST_ROOT + collName + '?pageSize=300' +
+                    (API_KEY ? '&key=' + encodeURIComponent(API_KEY) : '') +
+                    (token ? '&pageToken=' + encodeURIComponent(token) : '');
+                const r = await fetch(url);
+                if (r.status === 403) {
+                    const err = new Error('permission-denied');
+                    err.code = 'permission-denied';
+                    throw err;
+                }
+                if (r.status === 429) throw new Error('ফায়ারবেসের দৈনিক পড়ার সীমা শেষ হয়েছে। কাল আবার চেষ্টা করুন।');
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const j = await r.json();
+                (j.documents || []).forEach(d => {
+                    const row = restMap(d.fields);
+                    row.id = String(d.name || '').split('/').pop();
+                    all.push(row);
+                });
+                token = j.nextPageToken || '';
+                if (!token) break;
+            }
+            return all;
+        }
+
+        /* লেখার জন্য REST — কেবল সাধারণ HTTPS, লগইনের টোকেন সাথে যায় */
+        function restField(v) {
+            if (v === null || v === undefined) return { nullValue: null };
+            if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+            if (typeof v === 'boolean') return { booleanValue: v };
+            if (Array.isArray(v)) return { arrayValue: { values: v.map(restField) } };
+            if (typeof v === 'object') return { mapValue: { fields: restFields(v) } };
+            return { stringValue: String(v) };
+        }
+
+        function restFields(obj) {
+            const out = {};
+            Object.keys(obj || {}).forEach(k => { out[k] = restField(obj[k]); });
+            return out;
+        }
+
+        async function restWrite(method, path, body) {
+            if (!auth || !auth.currentUser) throw new Error('আগে লগইন করুন।');
+            const token = await auth.currentUser.getIdToken();
+            const r = await fetch(REST_ROOT + path, {
+                method: method,
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: body ? JSON.stringify(body) : undefined
+            });
+            if (r.status === 204) return null;
+            const j = await r.json().catch(() => null);
+            if (!r.ok) throw new Error((j && j.error && j.error.message) || ('HTTP ' + r.status));
+            return j;
+        }
+
         let loading = false;
 
         async function loadList(attempt) {
@@ -234,8 +322,7 @@
             $('listBody').innerHTML = '<tr><td colspan="7" class="empty-row">লোড হচ্ছে…</td></tr>';
 
             try {
-                const snap = await db.collection(coll).get();
-                rows = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+                rows = await restAll(coll);
                 rows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
                 $('totalCount').textContent = toBengaliNumber(rows.length);
                 listExpanded = false;
@@ -388,16 +475,20 @@
                 data.notes = notes;
             }
 
-            data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+            const nowIso = new Date().toISOString();
+            data.updatedAt = nowIso;
             data.updatedBy = (typeof cashierName === 'function' ? cashierName() : '');
 
             try {
                 if (editingId) {
-                    await db.collection(coll).doc(editingId).set(data, { merge: true });
+                    const mask = Object.keys(data)
+                        .map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+                    await restWrite('PATCH', coll + '/' + encodeURIComponent(editingId) + '?' + mask,
+                        { fields: restFields(data) });
                     toast('পরিবর্তন সংরক্ষিত হয়েছে ✓');
                 } else {
-                    data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-                    await db.collection(coll).add(data);
+                    data.createdAt = nowIso;
+                    await restWrite('POST', coll, { fields: restFields(data) });
                     toast('নতুন এন্ট্রি যোগ হয়েছে ✓');
                 }
                 resetForm();
@@ -415,7 +506,7 @@
             if (!confirm('“' + (r.name || '') + '” মুছে ফেলবেন?\nমুছে ফেলা তথ্য ফেরানো যাবে না।')) return;
 
             try {
-                await db.collection(coll).doc(id).delete();
+                await restWrite('DELETE', coll + '/' + encodeURIComponent(id));
                 if (editingId === id) resetForm();
                 toast('মুছে ফেলা হয়েছে।');
                 await loadList();

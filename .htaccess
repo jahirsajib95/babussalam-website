@@ -42,6 +42,10 @@
     <FilesMatch "\.html$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
+    # ফুজালার ডেটা ফাইল — বদলালে সাথে সাথে দেখা যাবে
+    <FilesMatch "\.json$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
     # পুরোনো ব্রাউজারের MIME সমস্যা এড়াতে
     AddType font/woff2 .woff2
     AddType image/webp .webp

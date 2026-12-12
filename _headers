@@ -18,3 +18,7 @@
 
 /*.html
   Cache-Control: no-cache
+
+# ফুজালার ডেটা ফাইল — বদলালে সাথে সাথে দেখা যাবে
+/fuzala/data/*
+  Cache-Control: no-cache
