@@ -14,6 +14,62 @@ function getBasePath() {
 
 var BASE = getBasePath();
 
+/* ═══════════════════════════════════════════
+   সাইট চালু / বন্ধ
+   অ্যাডমিন প্যানেলের বাটন fuzala_public/site ডকুমেন্টে অবস্থা লেখে।
+   এখানে সেটি পড়া হয়; বন্ধ থাকলে পুরো পেজের উপর বার্তা দেখানো হয়।
+   ═══════════════════════════════════════════ */
+var SITE_STATE_URL = 'https://firestore.googleapis.com/v1/projects/babussalam-accounts' +
+    '/databases/(default)/documents/fuzala_public/site' +
+    '?key=AIzaSyBU3qlE4NbLWaTdCdF9jmIRzxPnn3rWCI8';
+
+function checkSiteState() {
+    if (!window.fetch) return;
+    fetch(SITE_STATE_URL, { cache: 'no-store' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (doc) {
+            var f = doc && doc.fields;
+            if (!f || !f.enabled || f.enabled.booleanValue !== false) return;
+            showSiteClosed((f.message && f.message.stringValue) || '');
+        })
+        .catch(function () { /* ইন্টারনেট না থাকলে সাইট আগের মতোই চলবে */ });
+}
+
+function showSiteClosed(msg) {
+    if (document.getElementById('siteClosed')) return;
+
+    var host = document.body || document.documentElement;
+
+    var box = document.createElement('div');
+    box.id = 'siteClosed';
+    box.setAttribute('style',
+        'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;' +
+        'background:#0F5132;color:#fff;display:flex;align-items:center;' +
+        'justify-content:center;padding:24px;text-align:center;');
+
+    var inner = document.createElement('div');
+    inner.setAttribute('style', 'max-width:640px;width:100%;');
+
+    var logo = document.createElement('div');
+    logo.setAttribute('style', 'font-size:2.6rem;line-height:1;margin-bottom:16px;');
+    logo.textContent = '\uD83D\uDD4C';
+
+    var text = document.createElement('p');
+    text.setAttribute('style',
+        'font-family:"SolaimanLipi","Noto Sans Bengali",Arial,sans-serif;' +
+        'font-size:1.15rem;line-height:1.9;font-weight:600;margin:0;' +
+        'white-space:pre-wrap;word-break:break-word;');
+    text.textContent = msg || 'সাইটটি এখন বন্ধ আছে।';
+
+    inner.appendChild(logo);
+    inner.appendChild(text);
+    box.appendChild(inner);
+    host.appendChild(box);
+    document.body.style.overflow = 'hidden';
+}
+
+checkSiteState();
+
 document.addEventListener('DOMContentLoaded', function () {
     // ১. সব পেজে অটোমেটিক ফেভিকন (ট্যাবের লোগো) সেট করা
     setAutoFavicon();

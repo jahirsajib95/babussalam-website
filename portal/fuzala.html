@@ -69,7 +69,61 @@
             </div>
         </div>
 
-        <!-- ═══ ২. সংশোধনের আবেদন ═══ -->
+        <!-- ═══ ২. সাইট চালু / বন্ধ ═══ -->
+        <div class="card">
+            <div class="card-title">
+                <span>🛠️ সাইট চালু / বন্ধ</span>
+                <span class="site-state" id="siteState">লোড হচ্ছে…</span>
+            </div>
+            <div class="card-body">
+                <p class="hint" style="margin:0 0 10px;">
+                    “চালু” থাকলে সাইট সবাই আগের মতোই দেখতে পাবে। “বন্ধ” দিলে পুরো সাইটের মাঝখানে নিচের লেখাটি দেখাবে —
+                    যতক্ষণ না আবার চালু করছেন।
+                </p>
+                <div class="form-group full">
+                    <label>সাইট বন্ধ থাকলে যা দেখাবে</label>
+                    <textarea id="siteMsg" rows="3" placeholder="যেমন: সাময়িক কাজের জন্য ওয়েবসাইটটি বন্ধ রাখা হয়েছে। ইনশাআল্লাহ শীঘ্রই চালু হবে।"></textarea>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" id="siteBtn" onclick="toggleSite()">🟢 চালু</button>
+                    <button class="btn btn-ghost" onclick="saveSiteMsg()">💾 লেখাটি সংরক্ষণ করুন</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══ ২খ. শাখা মাদ্রাসার তথ্য একসাথে ═══ -->
+        <div class="card" id="bulkCard" style="display:none;">
+            <div class="card-title">
+                <span>⚡ সব শাখার মুহাতামিম ও ছাত্র সংখ্যা একসাথে</span>
+                <button class="btn btn-ghost" onclick="renderBulk()">↩️ বদল বাতিল</button>
+            </div>
+            <div class="card-body">
+                <p class="hint" style="margin:0 0 10px;">
+                    প্রতিটি সারিতে মুহাতামিমের নাম আর ছাত্র সংখ্যা লিখুন। যেগুলো বদলেছেন কেবল সেগুলোই সংরক্ষণ হবে।
+                    একবার “সংরক্ষণ করুন” চাপলেই পাবলিক পেজেও দেখা যাবে।
+                </p>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>শাখা মাদ্রাসা</th>
+                                <th>মুহাতামিম</th>
+                                <th>ছাত্র সংখ্যা</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bulkBody">
+                            <tr><td colspan="3" class="empty-row">লোড হচ্ছে…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" id="bulkSaveBtn" onclick="saveBulk()">💾 সব পরিবর্তন সংরক্ষণ করুন</button>
+                    <span class="hint" id="bulkNote"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══ ৩. সংশোধনের আবেদন ═══ -->
         <div class="card">
             <div class="card-title">
                 <span>📩 সংশোধনের আবেদন (<span id="reqCount">০</span>)</span>
@@ -210,6 +264,28 @@
             .fz-tab { font-size: .8rem; padding: 7px 10px; }
         }
 
+        /* সাইট চালু / বন্ধ */
+        #siteMsg {
+            width: 100%; box-sizing: border-box; padding: 10px 12px;
+            border: 1px solid #d7e0da; border-radius: 8px;
+            font-family: inherit; font-size: .92rem; line-height: 1.8; resize: vertical;
+        }
+        .site-state {
+            font-size: .85rem; font-weight: 700; padding: 3px 10px;
+            border-radius: 999px; background: #eef6f1; color: #0F5132;
+        }
+        .site-state.is-off { background: #fdecea; color: #b02a37; }
+
+        /* সব শাখার তথ্য এক টেবিলে */
+        .bulk-in {
+            width: 100%; box-sizing: border-box; padding: 8px 10px;
+            border: 1px solid #d7e0da; border-radius: 8px;
+            font-family: inherit; font-size: .92rem;
+        }
+        .bulk-in.bulk-num { max-width: 120px; }
+        .bulk-where { color: #777; font-size: .8rem; }
+        tr.is-dirty td { background: #fffbe6; }
+
         /* সংশোধনের আবেদন */
         .req-list { display: flex; flex-direction: column; gap: 10px; }
         .req-item {
@@ -334,6 +410,19 @@
             return all;
         }
 
+        /* এক ডকুমেন্ট পড়া (সাইট চালু/বন্ধের অবস্থা) */
+        async function restGetDoc(path) {
+            const idToken = (typeof auth !== 'undefined' && auth && auth.currentUser)
+                ? await auth.currentUser.getIdToken() : '';
+            const url = REST_ROOT + path +
+                (API_KEY ? '?key=' + encodeURIComponent(API_KEY) : '');
+            const r = await fetch(url, idToken ? { headers: { Authorization: 'Bearer ' + idToken } } : undefined);
+            if (r.status === 404) return null;
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const j = await r.json();
+            return restMap(j.fields);
+        }
+
         /* লেখার জন্য REST — কেবল সাধারণ HTTPS, লগইনের টোকেন সাথে যায় */
         function restField(v) {
             if (v === null || v === undefined) return { nullValue: null };
@@ -379,6 +468,7 @@
                 $('totalCount').textContent = toBengaliNumber(rows.length);
                 listExpanded = false;
                 renderTable();
+                if (coll === 'madrasa') renderBulk();
             } catch (e) {
                 // লগইনের তথ্য তৈরি হতে দেরি হলে প্রথম চেষ্টায় অনুমতি-ভুল আসতে পারে
                 const temp = /permission|offline|unavailable|network/i.test(
@@ -415,6 +505,7 @@
             $('grpGrade').style.display = isMadrasa ? 'none' : '';
             $('grpMuhatamim').style.display = isMadrasa ? '' : 'none';
             $('grpStudents').style.display = isMadrasa ? '' : 'none';
+            $('bulkCard').style.display = isMadrasa ? '' : 'none';
             $('thInfo').textContent = isMadrasa ? 'মুহাতামিম / ছাত্র' : 'শিক্ষাবর্ষ / ইফতা';
         }
 
@@ -953,6 +1044,165 @@
             }
         }
 
+        /* ── শাখা মাদ্রাসা: সব শাখার তথ্য এক টেবিলে ─────────────── */
+        /* ১১২টি শাখার মুহাতামিম ও ছাত্র সংখ্যা একসাথে লিখতে পারেন।
+           যেসব সারি বদলানো হয়নি সেগুলোতে হাত দেওয়া হয় না। */
+        let bulkOrig = {};
+
+        function bulkList() {
+            return rows.filter(r => r && r.name)
+                .slice()
+                .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn'));
+        }
+
+        function renderBulk() {
+            const list = bulkList();
+            bulkOrig = {};
+
+            if (!list.length) {
+                $('bulkBody').innerHTML = '<tr><td colspan="3" class="empty-row">এই তালিকায় এখনো কোনো শাখা নেই।</td></tr>';
+                $('bulkNote').textContent = '';
+                return;
+            }
+
+            $('bulkBody').innerHTML = list.map(r => {
+                const m = String(r.muhatamim || '');
+                const s = String(r.students === null || r.students === undefined ? '' : r.students);
+                bulkOrig[r.id] = { muhatamim: m, students: s };
+                const where = [r.village, r.thana, r.district].filter(Boolean).join(', ');
+                return '<tr>' +
+                    '<td><b>' + esc(r.name) + '</b>' +
+                        (where ? '<br><span class="bulk-where">' + esc(where) + '</span>' : '') + '</td>' +
+                    '<td><input class="bulk-in" data-id="' + esc(r.id) + '" data-k="muhatamim" ' +
+                        'value="' + esc(m) + '" placeholder="মুহাতামিমের নাম"></td>' +
+                    '<td><input class="bulk-in bulk-num" data-id="' + esc(r.id) + '" data-k="students" ' +
+                        'value="' + esc(s) + '" placeholder="যেমন: ১২০" inputmode="numeric"></td>' +
+                    '</tr>';
+            }).join('');
+
+            if (!$('bulkBody')._wired) {
+                $('bulkBody')._wired = true;
+                $('bulkBody').addEventListener('input', e => {
+                    const tr = e.target.closest('tr');
+                    const inp = e.target.closest('.bulk-in');
+                    if (!tr || !inp) return;
+                    const before = (bulkOrig[inp.dataset.id] || {})[inp.dataset.k] || '';
+                    tr.classList.toggle('is-dirty', (inp.value || '').trim() !== before);
+                });
+            }
+
+            $('bulkNote').textContent = 'মোট ' + toBengaliNumber(list.length) + 'টি শাখা।';
+        }
+
+        async function saveBulk() {
+            const pend = {};
+            document.querySelectorAll('#bulkBody .bulk-in').forEach(inp => {
+                const id = inp.dataset.id, k = inp.dataset.k;
+                if (!id || !k) return;
+                const now = (inp.value || '').trim();
+                const before = (bulkOrig[id] || {})[k] || '';
+                if (now === before) return;
+                (pend[id] = pend[id] || {})[k] = now;
+            });
+
+            const ids = Object.keys(pend);
+            if (!ids.length) { toast('কিছু বদলানো হয়নি।'); return; }
+
+            const btn = $('bulkSaveBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ সংরক্ষণ হচ্ছে…';
+            let ok = 0;
+            let bad = 0;
+
+            for (const id of ids) {
+                const body = pend[id];
+                const mask = Object.keys(body)
+                    .map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+                try {
+                    await restWrite('PATCH', 'madrasa/' + encodeURIComponent(id) + '?' + mask,
+                        { fields: restFields(body) });
+                    ok++;
+                } catch (e) {
+                    bad++;
+                }
+            }
+
+            btn.disabled = false;
+            btn.textContent = '💾 সব পরিবর্তন সংরক্ষণ করুন';
+
+            if (ok) {
+                await loadList();
+                await publishPublic();
+            }
+            if (bad) {
+                toast(toBengaliNumber(ok) + 'টি সংরক্ষণ হয়েছে, ' + toBengaliNumber(bad) + 'টিতে সমস্যা হয়েছে।', true);
+            } else {
+                toast(toBengaliNumber(ok) + 'টি শাখার তথ্য সংরক্ষণ হয়েছে ✓');
+            }
+        }
+
+        /* ── সাইট চালু / বন্ধ ──────────────────────────────────── */
+        /* অবস্থা fuzala_public/site ডকুমেন্টে থাকে। সাইটের সব পেজ
+           main.js দিয়ে সেটি পড়ে; বন্ধ থাকলে পুরো পেজের উপর বার্তা দেখায়। */
+        let siteOn = true;
+
+        function paintSiteState() {
+            const st = $('siteState');
+            st.textContent = siteOn ? 'এখন: চালু ✓' : 'এখন: বন্ধ ✕';
+            st.className = 'site-state' + (siteOn ? '' : ' is-off');
+            $('siteBtn').textContent = siteOn ? '🔴 সাইট বন্ধ করুন' : '🟢 সাইট চালু করুন';
+        }
+
+        async function loadSiteState() {
+            try {
+                const d = await restGetDoc(SNAP_COLL + '/site');
+                siteOn = !d || d.enabled !== false;
+                $('siteMsg').value = (d && d.message) || '';
+                paintSiteState();
+            } catch (e) {
+                $('siteState').textContent = 'অবস্থা পড়া গেল না';
+                $('siteState').className = 'site-state is-off';
+            }
+        }
+
+        async function writeSite(enabled) {
+            await restWrite('PATCH', SNAP_COLL + '/site', {
+                fields: restFields({
+                    enabled: enabled,
+                    message: ($('siteMsg').value || '').trim(),
+                    updatedAt: new Date().toISOString(),
+                    updatedBy: (typeof cashierName === 'function' ? cashierName() : '')
+                })
+            });
+        }
+
+        async function toggleSite() {
+            const goingOff = siteOn;
+            if (goingOff && !confirm('সাইট বন্ধ করলে সবাই কেবল আপনার লেখা বার্তাটি দেখবে।\nবন্ধ করবেন?')) return;
+
+            const btn = $('siteBtn');
+            btn.disabled = true;
+            try {
+                await writeSite(!siteOn);
+                siteOn = !siteOn;
+                paintSiteState();
+                toast(siteOn ? 'সাইট চালু হয়েছে ✓' : 'সাইট বন্ধ করা হয়েছে ✓');
+            } catch (e) {
+                toast(errText(e), true);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function saveSiteMsg() {
+            try {
+                await writeSite(siteOn);
+                toast('লেখাটি সংরক্ষণ হয়েছে ✓');
+            } catch (e) {
+                toast(errText(e), true);
+            }
+        }
+
         $('tabs').addEventListener('click', e => {
             const b = e.target.closest('.fz-tab');
             if (!b || b.dataset.coll === coll) return;
@@ -968,7 +1218,7 @@
             loadList();
         });
 
-        onStaffReady(() => { initCombos(); loadList(); loadRequests(); });
+        onStaffReady(() => { initCombos(); loadList(); loadRequests(); loadSiteState(); });
     </script>
 </body>
 </html>
