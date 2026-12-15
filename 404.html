@@ -67,5 +67,53 @@
     })();
 </script>
 
-</body>
+<script>
+    // সাইট বন্ধ থাকলে ৪০৪ পেজেও একই বার্তা দেখাই (এই পেজে main.js লোড হয় না)
+    (function () {
+        var STATE_URL = 'https://firestore.googleapis.com/v1/projects/babussalam-accounts' +
+            '/databases/(default)/documents/fuzala_public/site' +
+            '?key=AIzaSyBU3qlE4NbLWaTdCdF9jmIRzxPnn3rWCI8';
+
+        fetch(STATE_URL, { cache: 'no-store' })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (doc) {
+                var f = doc && doc.fields;
+                if (!f || !f.enabled || f.enabled.booleanValue !== false) return;
+
+                var msg = (f.message && f.message.stringValue) || 'সাইটটি এখন বন্ধ আছে।';
+                var old = document.getElementById('siteClosed');
+                if (old) old.parentNode.removeChild(old);
+
+                var box = document.createElement('div');
+                box.id = 'siteClosed';
+                box.setAttribute('style',
+                    'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;' +
+                    'background:#0F5132;color:#fff;display:flex;align-items:center;' +
+                    'justify-content:center;padding:24px;text-align:center;');
+
+                var inner = document.createElement('div');
+                inner.setAttribute('style', 'max-width:640px;width:100%;');
+
+                var logo = document.createElement('div');
+                logo.setAttribute('style', 'font-size:2.6rem;line-height:1;margin-bottom:16px;');
+                logo.textContent = '\uD83D\uDD4C';
+
+                var text = document.createElement('p');
+                text.setAttribute('style',
+                    'font-family:"SolaimanLipi","Noto Sans Bengali",Arial,sans-serif;' +
+                    'font-size:1.15rem;line-height:1.9;font-weight:600;margin:0;' +
+                    'white-space:pre-wrap;word-break:break-word;');
+                text.textContent = msg;
+
+                inner.appendChild(logo);
+                inner.appendChild(text);
+                box.appendChild(inner);
+                document.body.appendChild(box);
+                document.body.style.overflow = 'hidden';
+            })
+            .catch(function () { /* ইন্টারনেট না থাকলে ৪০৪ পেজ আগের মতোই থাকবে */ });
+    })();
+</script>
+
+<body>
 </html>
