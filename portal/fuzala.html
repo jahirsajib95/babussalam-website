@@ -132,7 +132,8 @@
             <div class="card-body">
                 <p class="hint" style="margin:0 0 10px;">
                     পাবলিক পেজের “✏️ সংশোধন” বাটন দিয়ে ফুজালা বা তাঁর আত্মীয় যে আবেদন পাঠান, তা এখানে আসে।
-                    তথ্য ঠিক করে “সম্পন্ন” চাপুন।
+                    “সম্পাদনায় নিন” চেপে তথ্য ঠিক করে সংরক্ষণ করলেই আবেদনটি নিজে থেকে তালিকা থেকে মুছে যাবে।
+                    একই ব্যক্তি কয়েকবার আবেদন করলে সব এক কার্ডেই দেখাবে।
                 </p>
                 <div id="reqList" class="req-list">লোড হচ্ছে…</div>
             </div>
@@ -697,6 +698,7 @@
         function resetForm() {
             applyCollUI();
             editingId = null;
+            activeReqIds = [];
             Object.keys(FIELDS).forEach(k => { $(FIELDS[k]).value = ''; });
             setCombo('fSession', 'fSessionOther', '');
             setCombo('fGrade', 'fGradeOther', '');
@@ -789,9 +791,18 @@
                     await restWrite('POST', coll, { fields: restFields(data) });
                     toast('নতুন এন্ট্রি যোগ হয়েছে ✓');
                 }
+                // যে আবেদন থেকে ফর্ম ভরা হয়েছিল, তথ্য সংরক্ষণের পর সেগুলো মুছে ফেলি
+                const reqIds = activeReqIds.slice();
                 resetForm();
                 await loadList();
                 await publishPublic();
+                if (reqIds.length) {
+                    for (const rid of reqIds) {
+                        try { await restWrite('DELETE', 'fuzala_corrections/' + encodeURIComponent(rid)); }
+                        catch (e) { /* আবেদন মুছতে না পারলেও তথ্য সংরক্ষিত আছে */ }
+                    }
+                    await loadRequests();
+                }
             } catch (e) {
                 toast(errText(e), true);
             } finally {
@@ -818,6 +829,8 @@
         /* ── তালিকা বদল ───────────────────────────────────────── */
         /* ── সংশোধনের আবেদন ──────────────────────────────── */
         let reqRows = [];
+        let reqGroups = [];
+        let activeReqIds = [];   // যে আবেদনগুলো এখন সম্পাদনা ফর্মে নেওয়া হয়েছে
 
         const FIELD_LABELS = {
             name: 'নাম', father: 'পিতা', phone: 'ফোন', session: 'শিক্ষাবর্ষ',
@@ -882,9 +895,12 @@
         }
 
         // আবেদনকারীর দেওয়া তথ্য দিয়ে সম্পাদনা ফর্ম নিজে ভরে দিই
-        async function takeRequest(id) {
-            const r = reqRows.find(x => x.id === id);
-            if (!r) return;
+        // একই ব্যক্তির একাধিক আবেদন থাকলে সবগুলো একসাথে নেওয়া হয়।
+        async function takeRequest(key) {
+            const g = reqGroups.find(x => x.key === key);
+            if (!g) return;
+            const r = g.main;
+            activeReqIds = g.items.map(x => x.id);
 
             // নতুন তথ্যের আবেদন — ফাঁকা ফর্মে আবেদনকারীর তথ্য বসাই
             if (r.field === 'new') {
@@ -949,21 +965,23 @@
 
             editEntry(target.id);
 
-            // আবেদনে একাধিক ঘর থাকলে সবগুলোই ফর্মে বসাই
-            const ch = (r.changes && typeof r.changes === 'object') ? r.changes : null;
+            // একই ব্যক্তির সব আবেদনের ঘর একসাথে বসাই (পুরোনো আগে, নতুন পরে)
             const changed = [];
-            if (ch) {
-                Object.keys(ch).forEach(k => {
-                    const inputId = FIELDS[k];
-                    const v = String(ch[k] || '').trim();
-                    if (!inputId || !v) return;
-                    setField(k, v);
-                    changed.push(FIELD_LABELS[k] || k);
-                });
-            } else if (FIELDS[r.field]) {
-                setField(r.field, r.newValue || '');
-                changed.push(FIELD_LABELS[r.field] || r.field);
-            }
+            const mark = k => { const l = FIELD_LABELS[k] || k; if (!changed.includes(l)) changed.push(l); };
+            g.items.forEach(item => {
+                const ch = (item.changes && typeof item.changes === 'object') ? item.changes : null;
+                if (ch) {
+                    Object.keys(ch).forEach(k => {
+                        const v = String(ch[k] || '').trim();
+                        if (!FIELDS[k] || !v) return;
+                        setField(k, v);
+                        mark(k);
+                    });
+                } else if (FIELDS[item.field]) {
+                    const v = String(item.newValue || '').trim();
+                    if (v) { setField(item.field, v); mark(item.field); }
+                }
+            });
 
             const note = r.message
                 ? 'আবেদন অনুযায়ী: ' + r.message
@@ -981,29 +999,73 @@
             $('reqList').textContent = 'লোড হচ্ছে…';
             try {
                 reqRows = await restAll('fuzala_corrections');
-                reqRows.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
-                $('reqCount').textContent = toBengaliNumber(reqRows.filter(r => r.status !== 'done').length);
+                reqRows.sort((a, b) => String(a.submittedAt || '').localeCompare(String(b.submittedAt || '')));
+                buildGroups();
+                $('reqCount').textContent = toBengaliNumber(reqGroups.length);
                 renderRequests();
             } catch (e) {
                 $('reqList').innerHTML = '<div class="req-empty">' + errText(e) + '</div>';
             }
         }
 
+        /* একই ব্যক্তির একাধিক আবেদন এক কার্ডে দেখাই — ফোন, না থাকলে নাম দিয়ে মিলিয়ে */
+        function reqKey(r) {
+            const ph = normDigits(String(r.recPhone || '')).replace(/\D/g, '');
+            const nm = nrmText(r.recName);
+            return ph ? 'p:' + ph : (nm ? 'n:' + nm : 'id:' + r.id);
+        }
+
+        function buildGroups() {
+            const map = new Map();
+            reqRows.forEach(r => {
+                const k = reqKey(r);
+                if (!map.has(k)) map.set(k, []);
+                map.get(k).push(r);
+            });
+            reqGroups = [...map.entries()].map(([key, items]) => ({
+                key: key,
+                items: items,
+                main: items[items.length - 1]
+            }));
+            reqGroups.sort((a, b) =>
+                String(b.main.submittedAt || '').localeCompare(String(a.main.submittedAt || '')));
+        }
+
+        // একই ব্যক্তির সব আবেদনের ঘর মিলিয়ে একসাথে দেখাই (নতুনটির মান আগে)
+        function mergedChanges(items) {
+            const out = {};
+            items.forEach(item => {
+                const ch = (item.changes && typeof item.changes === 'object') ? item.changes : null;
+                if (ch) {
+                    Object.keys(ch).forEach(k => { if (String(ch[k] || '').trim()) out[k] = ch[k]; });
+                } else if (item.field && item.field !== 'multi' && item.field !== 'new'
+                           && String(item.newValue || '').trim()) {
+                    out[item.field] = item.newValue;
+                }
+            });
+            return out;
+        }
+
         function renderRequests() {
-            if (!reqRows.length) {
+            if (!reqGroups.length) {
                 $('reqList').innerHTML = '<div class="req-empty">এখনো কোনো আবেদন আসেনি।</div>';
                 return;
             }
 
-            $('reqList').innerHTML = reqRows.map(r => {
-                const done = r.status === 'done';
+            $('reqList').innerHTML = reqGroups.map(g => {
+                const r = g.main;
+                const many = g.items.length > 1;
                 const when = r.submittedAt ? fmtDate(new Date(r.submittedAt)) : '';
-                return '<div class="req-item' + (done ? ' is-done' : '') + '">' +
+                const body = (many && r.field !== 'new')
+                    ? reqBody({ field: 'multi', changes: mergedChanges(g.items), message: r.message })
+                    : reqBody(r);
+                return '<div class="req-item">' +
                     '<div class="req-head">' +
                         '<b>' + esc(r.recName || 'নামহীন') + '</b>' +
                         '<span class="req-tag">' + esc((COLLS[r.coll] || {}).label || r.coll || '') + '</span>' +
+                        (many ? '<span class="req-tag">🔁 ' + toBengaliNumber(g.items.length) + 'টি আবেদন একসাথে</span>' : '') +
                     '</div>' +
-                    reqBody(r) +
+                    body +
                     '<div class="req-meta">' +
                         (r.recPhone ? 'তালিকার ফোন: ' + esc(r.recPhone) + ' · ' : '') +
                         (r.recAddress ? esc(r.recAddress) + ' · ' : '') +
@@ -1012,36 +1074,37 @@
                         (when ? ' · ' + when : '') +
                     '</div>' +
                     '<div class="req-actions">' +
-                        (done ? '' :
-                            '<button class="btn" onclick="takeRequest(\'' + r.id + '\')">✏️ সম্পাদনায় নিন</button>') +
-                        (done ? '<span class="req-tag">✔ সম্পন্ন</span>'
-                              : '<button class="btn" onclick="markRequest(\'' + r.id + '\', \'done\')">✔ সম্পন্ন</button>') +
-                        '<button class="btn btn-danger" onclick="delRequest(\'' + r.id + '\')">🗑️ মুছুন</button>' +
+                        '<button class="btn" onclick="takeRequest(\'' + esc(g.key) + '\')">✏️ সম্পাদনায় নিন</button>' +
+                        '<button class="btn" onclick="markRequest(\'' + esc(g.key) + '\')">✔ সম্পন্ন</button>' +
+                        '<button class="btn btn-danger" onclick="delRequest(\'' + esc(g.key) + '\')">🗑️ মুছুন</button>' +
                     '</div>' +
                 '</div>';
             }).join('');
         }
 
-        async function markRequest(id, status) {
-            try {
-                await restWrite('PATCH', 'fuzala_corrections/' + encodeURIComponent(id) +
-                    '?updateMask.fieldPaths=status', { fields: restFields({ status: status }) });
-                toast('আবেদন সম্পন্ন হিসেবে চিহ্নিত হলো ✓');
-                await loadRequests();
-            } catch (e) {
-                toast(errText(e), true);
+        // একটি আবেদনের সব ডকুমেন্ট মুছে ফেলি (একই ব্যক্তির সব আবেদন একসাথে)
+        async function dropGroup(key, ask) {
+            const g = reqGroups.find(x => x.key === key);
+            if (!g) return;
+            if (!confirm(ask)) return;
+
+            let ok = 0;
+            for (const item of g.items) {
+                try {
+                    await restWrite('DELETE', 'fuzala_corrections/' + encodeURIComponent(item.id));
+                    ok++;
+                } catch (e) { /* একটি না গেলেও বাকিগুলো মুছি */ }
             }
+            toast(ok ? 'আবেদন তালিকা থেকে মুছে ফেলা হয়েছে ✓' : 'মুছে ফেলা গেল না।', !ok);
+            await loadRequests();
         }
 
-        async function delRequest(id) {
-            if (!confirm('এই আবেদনটি মুছে ফেলবেন?')) return;
-            try {
-                await restWrite('DELETE', 'fuzala_corrections/' + encodeURIComponent(id));
-                toast('আবেদন মুছে ফেলা হয়েছে।');
-                await loadRequests();
-            } catch (e) {
-                toast(errText(e), true);
-            }
+        function markRequest(key) {
+            return dropGroup(key, 'আবেদনটি সম্পন্ন হিসেবে ধরে তালিকা থেকে মুছে ফেলবেন?');
+        }
+
+        function delRequest(key) {
+            return dropGroup(key, 'এই আবেদনটি মুছে ফেলবেন?');
         }
 
         /* ── শাখা মাদ্রাসা: সব শাখার তথ্য এক টেবিলে ─────────────── */
